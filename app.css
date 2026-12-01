@@ -62,3 +62,6 @@ body[data-phase=speaking] main .petal-mouth { transform-origin:44px 52px; animat
 @keyframes guide-step { from { transform:rotate(-13deg) } to { transform:rotate(13deg) } }
 @keyframes guide-hop { 50% { transform:translateY(-3px) rotate(1deg) } }
 @media(prefers-reduced-motion:reduce){.petal-expression{transition:none}}
+#quick-talk { display:grid; place-items:center; width:48px; height:48px; padding:0 }
+#quick-talk .stop-symbol, body[data-phase=listening] #quick-talk .mic-symbol { display:none }
+body[data-phase=listening] #quick-talk .stop-symbol { display:block; color:var(--yellow) }

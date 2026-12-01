@@ -7,7 +7,7 @@ const workData={'222214':{artist:'Claude Monet',title:'Charing Cross Bridge: Fog
 let visit=createVisit(),screen='welcome',lastSpoken='',phase='ready',epoch=0,speechFinish=null,audio=null,audioURL=null,controller=null,videoStream=null,paused=false,autoListen=true,settingsWasPaused=false;
 let speed=1.15,audioMode='recorded',replyMode='preview';
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-function status(label,p='ready'){phase=p;document.body.dataset.phase=p;$('quick-talk').textContent=p==='listening'?'Finish':p==='speaking'||p==='thinking'?'Interrupt':'Speak';$('status').textContent=label;$('talk').querySelector('span').textContent=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt & speak':'Speak';}
+function status(label,p='ready'){phase=p;document.body.dataset.phase=p;const mic=$('quick-talk');mic.title=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt guide and speak':'Start microphone';mic.setAttribute('aria-label',mic.title);$('status').textContent=label;$('talk').querySelector('span').textContent=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt & speak':'Speak';}
 function abortCurrent(){epoch++;controller?.abort();controller=null;voiceInput.cancel();speechFinish?.();speechFinish=null;window.speechSynthesis?.cancel();if(audio){audio.pause();audio=null;}if(audioURL){URL.revokeObjectURL(audioURL);audioURL=null;}}
 function stopCamera(){videoStream?.getTracks().forEach(t=>t.stop());videoStream=null;}
 function note(text){let n=$('notice');if(!n){n=document.createElement('p');n.id='notice';n.className='error';n.setAttribute('role','alert');main.append(n);}n.textContent=text;}

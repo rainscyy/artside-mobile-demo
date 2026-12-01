@@ -249,6 +249,7 @@ const voiceInput=new VisitMicrophone({
  text(text){traceVoice('result received');$('heard').hidden=false;$('heard').textContent='You: '+text;},
  review(text){
    $('heard').hidden=true;
+   if(screen==='camera' && videoStream)return keepScanning();
    if(screen==='age' || screen==='knowledge' || screen==='access')return acceptTranscript(text);
    if(screen==='name' && !text.includes('[unk]') && /^(?:my name is|call me|i am|i'm)\s+\S+/i.test(text))return acceptTranscript(text);
    return say('I didn’t catch that. Please say it again.',true);
@@ -261,6 +262,12 @@ const voiceInput=new VisitMicrophone({
  },
  error:recoverVoice
 });
+function keepScanning(){
+  traceVoice('continuing the current scan');
+  $('heard').hidden=true;
+  status('Looking for a painting');
+  if(audioMode!=='off' && !paused && !document.hidden && !$('settings').open)voiceInput.start();
+}
 function acceptTranscript(text){
   recognitionRetries=0;
   $('heard').hidden=true;
@@ -319,6 +326,7 @@ async function openCamera(){
     let scanHint='Looking for a painting…';
     const searchStart=performance.now();
     let offeredSample=false;
+    let analyzed=0,lastHealthLog=-Infinity;
     let lastFrameTime=video.currentTime,lastAdvance=performance.now();
     function updatePreview(){
       if(stream!==videoStream)return;
@@ -330,6 +338,10 @@ async function openCamera(){
         if(!interrupted && !visit.cameraObservation?.work && phase!=='speaking' && !paused && !$('settings').open && $('heard').hidden){
           say('Ready to explore? Say Monet or Bazille to choose a painting. Or say camera for a preview.',true);
         }
+      }
+      if(screen==='camera' && performance.now()-lastHealthLog>=4000){
+        lastHealthLog=performance.now();
+        traceVoice('camera clock '+video.currentTime.toFixed(1)+'s · ready '+video.readyState+' · analyzed '+analyzed+' · '+(track.muted?'muted':track.readyState));
       }
       resume.hidden=!interrupted;
       viewfinder.hidden=interrupted;
@@ -350,6 +362,7 @@ async function openCamera(){
     let lastCameraLog=-Infinity;
     const stop=await watchPaintings(video,workData,(id,ms,scores)=>{
       if(stream!==videoStream || paused || document.hidden || $('settings').open || visit.mode==='quiet')return;
+      analyzed++;
       visit.cameraObservation={work:id,dwellMs:Math.round(ms)};
       if(screen==='camera' && performance.now()-lastCameraLog>=2000){
         lastCameraLog=performance.now();
@@ -431,6 +444,7 @@ async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text
  if(screen==='camera'){
    if(/bazille|bathers/.test(t))return enterWork('230640');
    if(/monet|sample|skip|without|rather not|no thanks|^no\b/.test(t))return enterWork('222214');
+   if(videoStream)return keepScanning();
    if(/camera|yes|sure|okay|go ahead|turn it on/.test(t))return openCamera();
    return say('We can use the camera, or explore a sample painting. Which would you prefer?',true);
  }

@@ -15,3 +15,27 @@ footer{padding-top:18px;margin-top:24px;border-top:1px solid var(--line)}.status
 .sr-only,.skip-link:not(:focus){position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}.skip-link:focus{display:block;padding:16px}dialog{max-width:500px;width:calc(100% - 28px);max-height:90svh;overflow:auto;background:#111;color:#fff;border:1px solid #777;border-radius:12px;padding:22px}dialog::backdrop{background:#000c}.dialog-top{display:flex;justify-content:space-between;gap:20px;align-items:center;margin-bottom:25px}dialog label{display:block;font-size:16px;margin:22px 0 9px}dialog label span{color:var(--muted);font-size:12px;margin-left:8px}dialog select{width:100%;min-height:48px;font-size:16px}dialog input[type=range]{width:100%;min-height:44px;accent-color:var(--yellow)}dialog output{float:right}dialog .small{margin-top:24px}.end-mark{margin:40px 0;color:var(--yellow);font-size:60px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}body[data-large=true]{--scale:1.2}[hidden]{display:none!important}
 @media(min-width:700px){.app{padding:28px 38px;border-left:1px solid #222;border-right:1px solid #222}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;scroll-behavior:auto!important}}
+
+/* The tools pass across the entrance like a strip of printed pictograms. */
+.app:has(#home) header{border:0;justify-content:flex-end;position:static}
+.app:has(#home) header .brand{display:none}
+#home{min-height:min(75svh,740px);display:flex;flex-direction:column;justify-content:space-between;gap:36px}
+#home .hero{margin:0;line-height:.92;letter-spacing:-.065em;font-size:clamp(80px,22vw,122px)}
+#begin{align-self:center;width:min(100%,300px)}
+.art-strip{overflow:hidden;margin-inline:-24px;color:#fff}
+.strip-track,.strip-track>div{display:flex;align-items:center;width:max-content}
+.strip-track{animation:tool-scroll 24s linear infinite}
+.strip-track>div{gap:32px;padding-right:32px}
+.strip-track svg,.strip-track .turn-face{width:80px;height:80px;margin:0}
+.strip-track svg:nth-child(even){color:var(--yellow)}
+@keyframes tool-scroll{to{transform:translateX(-50%)}}
+.turn-face{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--yellow);overflow:hidden;margin:0 0 18px;color:#000}
+.turn-face i{position:relative;width:53%;height:44%;transition:transform .4s ease}
+.turn-face i:before{content:'';position:absolute;width:12%;height:28%;left:21%;top:5%;border-radius:50%;background:currentColor;box-shadow:1.08em 0 currentColor;font-size:1em}
+.turn-face i:after{content:'';position:absolute;left:5%;right:5%;bottom:0;height:47%;border:3px solid currentColor;border-top:0;border-radius:0 0 50% 50%}
+body[data-phase=speaking] main .turn-face i{transform:translate(22%,-6%) rotate(-12deg)}
+body[data-phase=listening] main .turn-face i{transform:translate(-22%,5%) rotate(12deg)}
+.stage-symbols{display:flex;align-items:center;gap:14px;margin:12px 0 28px}
+.stage-symbols .turn-face{margin:0}
+.stage-symbols svg{display:block;width:27px;height:27px;color:#fff}
+@media(prefers-reduced-motion:reduce){.strip-track{animation:none}.turn-face i{transition:none}}

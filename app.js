@@ -1,5 +1,5 @@
 import {watchPaintings} from './camera.mjs?v=gallery8';
-import {recordings} from './recordings.mjs?v=gallery8';
+import {recordings} from './recordings.mjs?v=gallery9';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=gallery8';
 import {VoiceInput} from './voice.mjs';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
@@ -76,6 +76,7 @@ const onboarding={
 };
 async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next];
  setMain(`<section class="opening-question">${orb()}${next==='age'&&visit.profile.name?`<p class="greeting">Hello, ${esc(visit.profile.name)}!</p>`:''}<h1>${s.title}</h1></section>`);
+ if(next==='camera')showCameraActions();
  $('short-answer').reset();
  syncSettings();await say(s.say,true);}
 function renderVisit(){setMain(`<div class="presence">${orb()}</div><h1 class="sr-only">Conversation with your guide</h1><p id="guide-copy" class="sr-only"></p><div id="transition"></div><details class="conversation-log"><summary>Read our conversation</summary><div id="log"></div></details>${location.search.includes('debug=1')?'<details><summary>Developer · visit memory</summary><pre id="debug"></pre></details>':''}`);controls.after(main.querySelector('.conversation-log'));renderLog();}
@@ -100,14 +101,24 @@ async function playClip(file,token) {
   audio=player;
   player.playbackRate=speed/1.15;
   await new Promise((resolve,reject)=>{
-    speechFinish=resolve;
-    player.onended=resolve;
-    player.onerror=()=>reject(Error('Audio could not play. Tap Repeat to retry.'));
-    player.play().catch(reject);
+    let timer;
+    const finish=(error)=>{
+      clearTimeout(timer);
+      player.onended=player.onerror=player.ontimeupdate=null;
+      if(error)player.pause();
+      error?reject(error):resolve();
+    };
+    const monitor=()=>{clearTimeout(timer);timer=setTimeout(()=>finish(Error('Playback stalled')),5000);};
+    speechFinish=()=>finish();
+    player.onended=()=>finish();
+    player.onerror=()=>finish(Error('Playback failed'));
+    player.ontimeupdate=monitor;
+    monitor();
+    player.play().catch(finish);
   });
 }
 
-async function say(text,listen=false){abortCurrent();lastSpoken=text;const token=epoch;const clips=audioMode==='recorded'?clipsFor(text):[];status('Guide speaking','speaking');$('voice-note').textContent=(clips.length?'Recorded voice · ':audioMode==='coral'?'Coral · ':audioMode!=='off'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
+async function say(text,listen=false){abortCurrent();main.querySelector('#notice')?.remove();lastSpoken=text;const token=epoch;const clips=audioMode==='recorded'?clipsFor(text):[];status('Guide speaking','speaking');$('voice-note').textContent=(clips.length?'Recorded voice · ':audioMode==='coral'?'Coral · ':audioMode!=='off'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
  try{
  if(clips.length){for(const file of clips){if(token!==epoch)return;await playClip(file,token);}}else if(audioMode==='coral'){
  controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),20000);let res;try{res=await fetch('/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,speed}),signal:controller.signal});}finally{clearTimeout(timer);}if(!res.ok)throw Error('Coral is unavailable. Choose Device voice in Settings to keep listening.');const blob=await res.blob();if(token!==epoch)return;audioURL=URL.createObjectURL(blob);audio=new Audio(audioURL);await new Promise((resolve,reject)=>{speechFinish=resolve;audio.onended=resolve;audio.onerror=()=>reject(Error('Audio could not play. Tap Repeat to try again.'));audio.play().catch(()=>reject(Error('Tap Repeat to allow audio playback.')));});
@@ -118,7 +129,13 @@ async function say(text,listen=false){abortCurrent();lastSpoken=text;const token
    return;
  }
  status(paused?'Paused':visit.mode==='quiet'?'Quiet looking · speak whenever you like':'Ready when you are');
- }catch(e){if(token!==epoch)return;status('Voice unavailable');note(e.message||'Voice unavailable. Tap Repeat to retry.');}}
+ }catch(e){if(token!==epoch)return;status('Voice unavailable');
+   note('Voice playback stopped.');
+   const retry=document.createElement('button');
+   retry.className='outline';
+   retry.textContent='Retry audio';
+   retry.onclick=()=>say(text,listen);
+   $('notice').append(retry);}}
 const voiceInput=new VoiceInput(SR,{
  start(){listeningCue();status(visit.mode==='quiet'?'Quiet looking · listening if you need me':'Listening…','listening');},
  text(text){$('heard').hidden=false;$('heard').textContent='You: '+text;},
@@ -133,6 +150,18 @@ const voiceInput=new VoiceInput(SR,{
  }
 });
 function listenNow(){if(screen==='welcome'||screen==='ended')return;if(voiceInput.session){voiceInput.finish();return;}abortCurrent();paused=false;$('pause').textContent='Pause';main.querySelector('#notice')?.remove();voiceInput.start();}
+function showCameraActions(){
+  const actions=document.createElement('div');
+  actions.className='choices';
+  for(const [label,answer] of onboarding.camera.choices){
+    const button=document.createElement('button');
+    button.className=answer==='camera'?'primary':'outline';
+    button.textContent=label;
+    button.onclick=()=>receive(answer);
+    actions.append(button);
+  }
+  main.append(actions);
+}
 async function openCamera(){
   abortCurrent();
   stopCamera();
@@ -178,7 +207,12 @@ async function openCamera(){
   } catch(error){
     if(token!==epoch && !videoStream)return;
     stopCamera();
-    if(screen==='camera'){setMain('<section class="opening-question"><h1>Try a <strong>sample</strong>?</h1></section>');await say('The camera could not start. Say camera to try again, or Monet or Bazille for a sample.',true);}
+    if(screen==='camera'){
+      const message=error.name==='NotAllowedError'?'Camera access was blocked. Allow camera access for this site in your browser settings, then try again.':'The camera could not start. Try again or choose a sample.';
+      setMain('<section><h1>Camera unavailable</h1><p role="alert">'+message+'</p></section>');
+      showCameraActions();
+      status('Camera unavailable');
+    }
   }
 }
 async function enterWork(id,detected=false){

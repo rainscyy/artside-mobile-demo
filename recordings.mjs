@@ -84,5 +84,6 @@ export const recordings = {
   "Welcome to Gallery 2700. Our first sample is Charing Cross Bridge: Fog on the Thames by Claude Monet.": "3bbc950a88cb.mp3",
   "Welcome to Gallery 2700. Our first sample is Summer Scene (Bathers) by Frédéric Bazille.": "86b04ae1f75c.mp3",
   "Our next sample is Charing Cross Bridge: Fog on the Thames by Claude Monet.": "4a79fd789690.mp3",
-  "Our next sample is Summer Scene (Bathers) by Frédéric Bazille.": "7adfecc1442e.mp3"
+  "Our next sample is Summer Scene (Bathers) by Frédéric Bazille.": "7adfecc1442e.mp3",
+  "May I use your camera to recognize the painting in front of you? Or we can try a sample.": "camera-permission.mp3"
 };

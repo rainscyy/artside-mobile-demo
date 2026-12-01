@@ -79,6 +79,7 @@ export async function watchPaintings(video, works, observe) {
     return {id,aspect,width,height,maps,values:template(sample(image,16,12))};
   }));
   let candidate=null, since=0, hits=0, lastMatch=0, lastTime=-1;
+  let steadyId=null, steadySince=0, steadyLast=0;
   function analyze(now){
     if (video.readyState<2 || !video.videoWidth || video.currentTime===lastTime) return;
     if (now-lastMatch>1600){candidate=null;hits=0;}
@@ -118,7 +119,13 @@ export async function watchPaintings(video, works, observe) {
       }
       return {id:ref.id,score};
     }).sort((a,b)=>b.score-a.score);
-    const id=scores[0].score>.82 && scores[0].score-scores[1].score>.10 ? scores[0].id : null;
+    const [best,runnerUp]=scores;
+    const margin=best.score-runnerUp.score;
+    const steady=best.score>=.75 && margin>=.12;
+    if(!steady || steadyId!==best.id || now-steadyLast>650)steadySince=now;
+    steadyId=steady?best.id:null;
+    steadyLast=now;
+    const id=(best.score>.82 && margin>.10) || (steady && now-steadySince>=2400) ? best.id : null;
     if(id){
       if(id!==candidate){candidate=id;since=now;hits=0;}
       hits++;

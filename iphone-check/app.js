@@ -1,5 +1,5 @@
-import {watchPaintings} from './camera.mjs?v=scan24';
-import {recordings} from '../recordings.mjs?v=gentle23';
+import {watchPaintings} from './camera.mjs?v=steady26';
+import {recordings} from '../recordings.mjs?v=description26';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=onboarding20';
 import {VisitMicrophone} from './local-voice.mjs?v=mic25';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
@@ -70,7 +70,7 @@ function showWelcome() {
   };
   $('begin').onclick=()=>start(true);
 }
-const descriptionInvitation = 'I can guide you by voice and describe what’s in each artwork, so you can explore without looking at the screen. Would you like that today?';
+const descriptionInvitation = 'I can describe what each painting looks like, so you can explore it without looking at the painting. Would you like that today?';
 let retryingDescription=false;
 function repeatDescription(){
   retryingDescription=true;
@@ -415,6 +415,7 @@ async function openCamera(){
   }
 }
 async function enterWork(id,detected=false){
+  traceVoice((detected?"camera confirmed ":"selected work ")+workData[id].artist);
   $('heard').hidden=true;
   const first=screen!=='visit';
   if(!detected)stopCamera();

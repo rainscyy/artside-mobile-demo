@@ -20,7 +20,7 @@ export const recordings = {
   "How about art? Is it pretty new to you, or do you already know your way around a painting?": "a7c710ae2c02.mp3",
   "How old are you?": "9b181de483e0.mp3",
   "How old are you? You can tell me your age, or just say something like “I’m in high school.” Whatever feels right.": "6fafc1da7e22.mp3",
-  "I can guide you by voice and describe what’s in each artwork, so you can explore without looking at the screen. Would you like that today?": "8291c35ecdb0.mp3",
+  "I can describe what each painting looks like, so you can explore it without looking at the painting. Would you like that today?": "description-painting.mp3",
   "I spy a little bridge peeking out. Where do you think the rest is hiding?": "b0266af84f1e.mp3",
   "Is art new to you?": "ca5c4e407ca7.mp3",
   "I’ll add more detail, one idea at a time.": "4d46d75d5bc6.mp3",

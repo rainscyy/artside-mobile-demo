@@ -1,4 +1,6 @@
 export const recordings = {
+  "What would you like me to call you? Just your first name is fine.": "name-gentle.mp3",
+  "Could you say that once more?": "repeat-gentle.mp3",
   "A first name is enough. You can skip this.": "4c91bf3fb0e1.mp3",
   "A wide river fills the lower part of the scene. A bridge stretches across the middle, softened by blue, green and pink fog. A small warm-colored sun appears toward the upper left, with a reflection in the water below.": "7333aecf5c0a.mp3",
   "Audio could not play. Tap Repeat to retry.": "35debbc5f83c.mp3",

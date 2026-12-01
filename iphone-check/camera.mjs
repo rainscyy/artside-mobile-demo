@@ -13,7 +13,14 @@ export async function watchPaintings(video, works, observe) {
     ctx.imageSmoothingQuality='high';
     ctx.drawImage(source,0,0,width,height);
     const rgba=ctx.getImageData(0,0,width,height).data;
-    return Float32Array.from({length:width*height},(_,i)=>.3*rgba[4*i]+.59*rgba[4*i+1]+.11*rgba[4*i+2]);
+    const channels=Array.from({length:3},()=>new Float32Array(width*height));
+    for(let i=0;i<width*height;i++){
+      const r=rgba[4*i],g=rgba[4*i+1],b=rgba[4*i+2];
+      channels[0][i]=.3*r+.59*g+.11*b;
+      channels[1][i]=r-g;
+      channels[2][i]=b-r;
+    }
+    return channels;
   }
   // Sum rectangular cells so each camera cell represents the same area as a
   // pixel of the downsampled reference, including fine brushwork.
@@ -46,15 +53,30 @@ export async function watchPaintings(video, works, observe) {
     const norm=Math.sqrt(Math.max(0,squares-sum*sum/192));
     return norm>45?dot/norm:0;
   }
+  function template(channels){
+    return channels.map(values=>{
+      const mean=values.reduce((a,b)=>a+b,0)/values.length;
+      const centered=values.map(v=>v-mean);
+      const norm=Math.hypot(...centered)||1;
+      return centered.map(v=>v/norm);
+    });
+  }
+  function compare(maps,width,x,y,w,h,values,partial){
+    const corr=k=>similarity(maps[k],width+1,x,y,w,h,values[k]);
+    const gray=corr(0);
+    if(gray<.42)return partial?-1:gray;
+    const color=(corr(1)+corr(2))/2;
+    const combined=.35*gray+.65*color;
+    return partial?combined-.035:Math.max(gray,combined);
+  }
   const references = await Promise.all(Object.entries(works).map(async ([id,work])=>{
     const image = new Image();
     image.src = 'assets/'+work.image;
     await image.decode();
-    const values=sample(image,16,12);
-    const mean=values.reduce((a,b)=>a+b,0)/values.length;
-    const centered=values.map(v=>v-mean);
-    const norm=Math.hypot(...centered)||1;
-    return {id,aspect:image.width/image.height,values:centered.map(v=>v/norm)};
+    const aspect=image.width/image.height;
+    const width=96,height=Math.round(width/aspect);
+    const maps=sample(image,width,height).map(channel=>summedArea(channel,width,height));
+    return {id,aspect,width,height,maps,values:template(sample(image,16,12))};
   }));
   let candidate=null, since=0, hits=0, lastMatch=0, lastTime=-1;
   function analyze(now){
@@ -65,7 +87,13 @@ export async function watchPaintings(video, works, observe) {
     const scale=96/Math.max(video.videoWidth,video.videoHeight);
     const fw=Math.max(16,Math.round(video.videoWidth*scale));
     const fh=Math.max(12,Math.round(video.videoHeight*scale));
-    const sums=summedArea(sample(video,fw,fh),fw,fh);
+    const maps=sample(video,fw,fh).map(channel=>summedArea(channel,fw,fh));
+    // A portrait camera may show just the middle of a landscape painting.
+    // Compare its inner area against windows inside each reference too.
+    canvas.width=16;canvas.height=12;
+    ctx.drawImage(video,video.videoWidth*.09,video.videoHeight*.09,
+      video.videoWidth*.82,video.videoHeight*.82,0,0,16,12);
+    const inner=template(sample(canvas,16,12));
     const scores=references.map(ref=>{
       let score=-1;
       for(const fraction of [1,.96,.9,.8,.7,.6,.5,.4]){
@@ -73,7 +101,19 @@ export async function watchPaintings(video, works, observe) {
         const nx=Math.max(1,Math.ceil((fw-w)/(w*.09)));
         const ny=Math.max(1,Math.ceil((fh-h)/(h*.09)));
         for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
-          score=Math.max(score,similarity(sums,fw+1,(fw-w)*i/nx,(fh-h)*j/ny,w,h,ref.values));
+          score=Math.max(score,compare(maps,fw,(fw-w)*i/nx,(fh-h)*j/ny,w,h,ref.values,false));
+        }
+      }
+      if(score<.9){
+        const aspect=fw/fh;
+        for(const fraction of [.98,.9,.82,.74,.66,.58,.5]){
+          const h=Math.min(ref.height,ref.width/aspect)*fraction,w=h*aspect;
+          const nx=Math.max(1,Math.ceil((ref.width-w)/(w*.08)));
+          const ny=Math.max(1,Math.ceil((ref.height-h)/(h*.08)));
+          for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
+            score=Math.max(score,compare(ref.maps,ref.width,(ref.width-w)*i/nx,
+              (ref.height-h)*j/ny,w,h,inner,true));
+          }
         }
       }
       return {id:ref.id,score};

@@ -1,5 +1,5 @@
-import {watchPaintings} from './camera.mjs?v=paint21';
-import {recordings} from '../recordings.mjs?v=describe15';
+import {watchPaintings} from './camera.mjs?v=scan24';
+import {recordings} from '../recordings.mjs?v=gentle23';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=onboarding20';
 import {VisitMicrophone} from './local-voice.mjs?v=name19';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
@@ -221,6 +221,13 @@ function traceVoice(event){
   $('voice-events').textContent=voiceEvents.join('\n');
 }
 let recognitionRetries=0;
+function askAgain(){
+  const prompt=screen==='name'?'What would you like me to call you? Just your first name is fine.'
+    :screen==='age'?'How old are you? You can tell me your age, or just say something like “I’m in high school.” Whatever feels right.'
+    :screen==='knowledge'?'Would you say new to art, a little familiar, or very familiar?'
+    :'Could you say that once more?';
+  return say(prompt,true);
+}
 function recoverVoice(error){
   traceVoice(error);
   $('heard').hidden=true;
@@ -231,7 +238,7 @@ function recoverVoice(error){
   if(++recognitionRetries>2)return say('I still cannot hear you. Please check microphone and speech recognition access for this site.');
   if(error==='no-audio-frames'||error==='silent-input')return say('Your microphone is not sending sound. I will listen again.',true);
   if(screen==='access')return repeatDescription();
-  say(screen==='age'?'I didn’t catch your age. Please say your age again.':'I didn’t catch that. Please say it again.',true);
+  askAgain();
 }
 const ageGrammar=['i am','years old','skip','prefer not to say','high school','middle school','graduate student','college student','adult','older adult','one hundred','[unk]'];
 const smallNumbers='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
@@ -252,7 +259,7 @@ const voiceInput=new VisitMicrophone({
    if(screen==='camera' && videoStream)return keepScanning();
    if(screen==='age' || screen==='knowledge' || screen==='access')return acceptTranscript(text);
    if(screen==='name' && !text.includes('[unk]') && /^(?:my name is|call me|i am|i'm)\s+\S+/i.test(text))return acceptTranscript(text);
-   return say('I didn’t catch that. Please say it again.',true);
+   return askAgain();
  },
  final:acceptTranscript,
  trace:traceVoice,
@@ -272,7 +279,7 @@ function acceptTranscript(text){
   recognitionRetries=0;
   $('heard').hidden=true;
   if(text.includes('[unk]') && (screen==='name' || screen==='age' && !spokenProfile(text).age))
-    return say('I didn’t catch that. Please say it again.',true);
+    return askAgain();
   receive(text);
 }
 function listenNow(){if(screen==='welcome'||screen==='ended')return;if(voiceInput.session){voiceInput.finish();return;}abortCurrent();paused=false;$('pause').textContent='Pause';main.querySelector('#notice')?.remove();voiceInput.start();}

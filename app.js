@@ -1,10 +1,11 @@
+import {recordings} from './recordings.mjs';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs';
 import {VoiceInput} from './voice.mjs';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const workData={'222214':{artist:'Claude Monet',title:'Charing Cross Bridge: Fog on the Thames',date:'1903',image:'monet.jpg'},'230640':{artist:'Frédéric Bazille',title:'Summer Scene (Bathers)',date:'1869–1870',image:'bazille.jpg'}};
 let visit=createVisit(),screen='welcome',lastSpoken='',phase='ready',epoch=0,speechFinish=null,audio=null,audioURL=null,controller=null,videoStream=null,paused=false,autoListen=true,settingsWasPaused=false;
-let speed=1.15,audioMode='device',replyMode='preview';
+let speed=1.15,audioMode='recorded',replyMode='preview';
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function status(label,p='ready'){phase=p;document.body.dataset.phase=p;$('quick-talk').textContent=p==='listening'?'Finish':p==='speaking'||p==='thinking'?'Interrupt':'Speak';$('status').textContent=label;$('talk').querySelector('span').textContent=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt & speak':'Speak';}
 function abortCurrent(){epoch++;controller?.abort();controller=null;voiceInput.cancel();speechFinish?.();speechFinish=null;window.speechSynthesis?.cancel();if(audio){audio.pause();audio=null;}if(audioURL){URL.revokeObjectURL(audioURL);audioURL=null;}}
@@ -48,21 +49,47 @@ function showWelcome() {
 }
 const descriptionInvitation = 'I can guide you by voice and describe what’s in each artwork, so you can explore without looking at the screen. Would you like that today?';
 const onboarding={
- name:{title:'Hello! What is your name?',say:'Hello. I’m ArtSide, your museum companion. What should I call you? You can also say skip.',hint:'A first name is enough. You can skip this.',choices:[['Skip for now','skip',true]]},
- age:{title:'How old are you?',say:'How old are you? You can just say your age. Or tell me what fits: a kid, a middle or high school student, a college or grad student, an adult, or something else.',choices:[...visitors,['Prefer not to say','skip',true]]},
- knowledge:{title:'Is art new to you?',say:'Are you new to art, do you know a little, or are you already familiar with it?',hint:'There’s nothing you need to know in advance.',choices:[['I’m new to this','new'],['I know a little','some'],['I’m familiar with art','familiar'],['Skip','skip',true]]},
+ name:{title:'Hello! What is your name?',say:'Hi there. What should I call you?',hint:'A first name is enough. You can skip this.',choices:[['Skip for now','skip',true]]},
+ age:{title:'How old are you?',say:'How old are you? You can tell me your age, or just say something like “I’m in high school.” Whatever feels right.',choices:[...visitors,['Prefer not to say','skip',true]]},
+ knowledge:{title:'Is art new to you?',say:'How about art? Is it pretty new to you, or do you already know your way around a painting?',hint:'There’s nothing you need to know in advance.',choices:[['I’m new to this','new'],['I know a little','some'],['I’m familiar with art','familiar'],['Skip','skip',true]]},
  access:{title:descriptionInvitation,say:descriptionInvitation,hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
- camera:{title:'Let’s meet an artwork.',say:'You can open your camera to preview what it sees, or choose a sample artwork. Automatic artwork recognition is not connected in this preview. Say camera, Monet, or Bazille.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
+ camera:{title:'Let’s meet an artwork.',say:'Ready to explore? Say Monet or Bazille to choose a painting. Or say camera for a preview.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
 };
 async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next],stage={name:'pencil',age:'board',knowledge:'palette',access:'lens',camera:'lens'}[next];setMain(`<div class="stage-symbols">${orb()}<span>${mark(stage)}</span></div>${next==='age'&&visit.profile.name?`<p class="greeting">Hello, ${esc(visit.profile.name)}!</p>`:''}<h1>${s.title}</h1>${choices(s.choices)}`);bindChoices();syncSettings();await say(s.say,true);}
 function renderVisit(){const w=workData[visit.work];setMain(`<div class="work-strip"><img src="assets/${w.image}" alt="${esc(w.title)}"><div><p>${esc(w.title)}</p><span>${w.artist} · ${w.date}</span></div></div>${orb()}<h1 class="sr-only">Conversation with your guide</h1><p id="guide-copy" class="guide-copy">What catches your attention?</p><a class="source" href="https://harvardartmuseums.org/collections/object/${visit.work}" target="_blank" rel="noopener">Museum record ↗</a><div id="transition"></div><details class="conversation-log" open><summary>Read our conversation</summary><div id="log"></div></details>${location.search.includes('debug=1')?'<details><summary>Developer · visit memory</summary><pre id="debug"></pre></details>':''}`);controls.after(main.querySelector('.conversation-log'));renderLog();}
 function renderLog(){if($('log'))$('log').innerHTML=visit.turns.map(t=>`<div class="chat-row ${t.role}">${t.role==='user'?'<img src="assets/visitor.png" alt="">':orb()}<p><b>${t.role==='user'?'YOU':'ARTSIDE'}</b>${esc(t.content)}</p></div>`).join('');if($('debug'))$('debug').textContent=JSON.stringify({...contextFor(visit),decisions:visit.decisions},null,2);}
 async function guide(text,{listen=true,action='orientation',source='prepared'}={}){if(screen==='visit'){remember(visit,'assistant',text);visit.decisions.push({action,source,policy:'handwritten-baseline-not-RL'});visit.decisions=visit.decisions.slice(-20);$('guide-copy').textContent=text;renderLog();}await say(text,listen);}
-async function say(text,listen=false){abortCurrent();lastSpoken=text;const token=epoch;status('Guide speaking','speaking');$('voice-note').textContent=(audioMode==='coral'?'Coral · ':audioMode==='device'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
+function clipsFor(text) {
+  const clips=[];
+  let rest=text.trim();
+  const lines=Object.keys(recordings).sort((a,b)=>b.length-a.length);
+  while(rest){
+    const line=lines.find(value=>rest===value||rest.startsWith(value+' '));
+    if(!line)return [];
+    clips.push(recordings[line]);
+    rest=rest.slice(line.length).trimStart();
+  }
+  return clips;
+}
+
+async function playClip(file,token) {
+  if(token!==epoch)return;
+  const player=new Audio('assets/voice/'+file);
+  audio=player;
+  player.playbackRate=speed/1.15;
+  await new Promise((resolve,reject)=>{
+    speechFinish=resolve;
+    player.onended=resolve;
+    player.onerror=()=>reject(Error('Audio could not play. Tap Repeat to retry.'));
+    player.play().catch(reject);
+  });
+}
+
+async function say(text,listen=false){abortCurrent();lastSpoken=text;const token=epoch;const clips=audioMode==='recorded'?clipsFor(text):[];status('Guide speaking','speaking');$('voice-note').textContent=(clips.length?'AI voice · Ava · ':audioMode==='coral'?'Coral · ':audioMode!=='off'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
  try{
- if(audioMode==='coral'){
+ if(clips.length){for(const file of clips){if(token!==epoch)return;await playClip(file,token);}}else if(audioMode==='coral'){
  controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),20000);let res;try{res=await fetch('/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,speed}),signal:controller.signal});}finally{clearTimeout(timer);}if(!res.ok)throw Error('Coral is unavailable. Choose Device voice in Settings to keep listening.');const blob=await res.blob();if(token!==epoch)return;audioURL=URL.createObjectURL(blob);audio=new Audio(audioURL);await new Promise((resolve,reject)=>{speechFinish=resolve;audio.onended=resolve;audio.onerror=()=>reject(Error('Audio could not play. Tap Repeat to try again.'));audio.play().catch(()=>reject(Error('Tap Repeat to allow audio playback.')));});
- }else if(audioMode==='device'&&'speechSynthesis'in window){for(const part of text.match(/[^.!?]+[.!?]*\s*/g)||[text]){if(token!==epoch)return;await new Promise((resolve,reject)=>{const u=new SpeechSynthesisUtterance(part);const voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));u.voice=voices.find(v=>/Tessa|Samantha|Natural|Premium|Enhanced/i.test(v.name))||voices[0]||null;u.lang=u.voice?.lang||'en-US';u.rate=speed;let settled=false;const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timer);speechFinish=null;error?reject(error):resolve();};const timer=setTimeout(()=>{speechSynthesis.cancel();finish(Error('Voice playback stopped. Tap Repeat to retry.'));},Math.max(12000,part.length*160));speechFinish=()=>finish();u.onend=()=>finish();u.onerror=e=>finish(e.error==='canceled'||e.error==='interrupted'?null:Error('Voice unavailable. You can keep using the text controls.'));speechSynthesis.speak(u);});}}
+ }else if(audioMode!=='off'&&'speechSynthesis'in window){for(const part of text.match(/[^.!?]+[.!?]*\s*/g)||[text]){if(token!==epoch)return;await new Promise((resolve,reject)=>{const u=new SpeechSynthesisUtterance(part);const voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));u.voice=voices.find(v=>/Tessa|Samantha|Natural|Premium|Enhanced/i.test(v.name))||voices[0]||null;u.lang=u.voice?.lang||'en-US';u.rate=speed;let settled=false;const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timer);speechFinish=null;error?reject(error):resolve();};const timer=setTimeout(()=>{speechSynthesis.cancel();finish(Error('Voice playback stopped. Tap Repeat to retry.'));},Math.max(12000,part.length*160));speechFinish=()=>finish();u.onend=()=>finish();u.onerror=e=>finish(e.error==='canceled'||e.error==='interrupted'?null:Error('Voice unavailable. You can keep using the text controls.'));speechSynthesis.speak(u);});}}
  if(token!==epoch)return;status(paused?'Paused':visit.mode==='quiet'?'Quiet looking · speak whenever you like':'Ready when you are');if(listen&&autoListen&&!paused&&audioMode!=='off'&&SR&&!$('typing').open&&!$('settings').open)listenNow();
  }catch(e){if(token!==epoch)return;status('Voice unavailable');note(e.message||'Voice unavailable. Use Type instead.');}}
 const voiceInput=new VoiceInput(SR,{

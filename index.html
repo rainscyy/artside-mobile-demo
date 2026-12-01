@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#000000"><meta name="description" content="ArtSide — a voice-first museum companion."><title>ArtSide · Your museum companion</title><link rel="stylesheet" href="app.css?v=mic2"></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#000000"><meta name="description" content="ArtSide — a voice-first museum companion."><title>ArtSide · Your museum companion</title><link rel="stylesheet" href="app.css?v=quiet3"></head>
 <body>
 <a class="skip-link" href="#main">Skip to conversation</a>
 <div class="app">
@@ -8,21 +8,21 @@
 <footer id="controls" hidden>
 <div class="status-row"><span class="status-dot" aria-hidden="true"></span><span id="status" role="status" aria-live="polite">Ready</span></div>
 <button id="talk" class="talk-button"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3" stroke="currentColor" stroke-width="2"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8" stroke="currentColor" stroke-width="2"/></svg><span>Speak</span></button>
-<div class="utility"><button id="repeat">Repeat</button><button id="pause">Pause</button><button id="end">End visit</button></div>
-<details id="typing"><summary>Type instead</summary><form id="text-form"><label class="sr-only" for="message">Your answer or question</label><textarea id="message" rows="3" autocomplete="off" maxlength="1400" placeholder="Your answer or question…" required></textarea><button type="submit" aria-label="Send your message">Send</button></form></details>
+<details id="typing"><summary>Type instead</summary><form id="text-form"><label class="sr-only" for="message">Your answer or question</label><textarea id="message" rows="2" autocomplete="off" maxlength="1400" placeholder="Your reply" required></textarea><button type="submit" aria-label="Send your message">Send</button></form></details>
 <p id="heard" class="heard" hidden></p>
-<p class="voice-note" id="voice-note">AI-generated voice · You can skip any question.</p>
 </footer>
 </div>
-<dialog id="settings" aria-labelledby="settings-title"><div class="dialog-top"><h2 id="settings-title">Make it yours.</h2><button id="settings-close" class="text-button">Done</button></div>
+<dialog id="settings" aria-labelledby="settings-title"><div class="dialog-top"><h2 id="settings-title">Settings</h2><button id="settings-close" class="text-button">Done</button></div>
+<div class="utility"><button id="repeat">Repeat</button><button id="pause">Pause</button><button id="end">End visit</button></div>
 <label for="age">Visitor group <span>Optional</span></label><select id="age"><option value="unspecified">Prefer not to say</option><option value="8-12">Child</option><option value="13-17">Middle or high school student</option><option value="college">College student</option><option value="grad">Graduate student</option><option value="18+">Adult</option><option value="older">Older adult</option><option value="other">Something else</option></select>
 <label for="knowledge">Art familiarity</label><select id="knowledge"><option value="new">I’m new to this</option><option value="some">I know a little</option><option value="familiar">I’m familiar with art</option></select>
 <label for="depth">Explanation style</label><select id="depth"><option value="brief">Keep it brief</option><option value="deep">Go a little deeper</option></select>
 <label for="description">Describe the whole scene first</label><select id="description"><option value="false">Only when I ask</option><option value="true">Yes, please</option></select>
 <label for="speed">Speaking speed <output id="speed-value">1.15×</output></label><input id="speed" type="range" min="0.85" max="1.5" step="0.05" value="1.15">
+<p class="voice-note" id="voice-note">AI-generated voice · You can skip any question.</p>
 <label for="audio-mode">Voice</label><select id="audio-mode"><option value="recorded">Ava · recorded guide voice</option><option value="device">Device voice · available in browser</option><option value="coral">Coral · connected local service</option><option value="off">Text only · screen reader friendly</option></select>
 <label for="reply-mode">Conversation</label><select id="reply-mode"><option value="preview">Preview · prepared responses</option><option value="live">Live guide · connected local service</option></select>
 <label for="text-size">Text size</label><select id="text-size"><option value="normal">Large</option><option value="larger">Extra large</option></select>
 <p class="small">ArtSide builds on <a href="https://stacey628.github.io/LuckyCharmAgent/little-why-app-4.html" target="_blank" rel="noopener">Stacey’s Little Why prototype</a>. This shared preview uses prepared replies and recorded Ava narration.</p><p class="small">Preferences stay in this visit only. Ending the visit clears them. Camera preview stays on this device. Browser voice recognition may use an online service.</p>
 <button id="clear-memory" class="outline">Clear visit &amp; start again</button></dialog>
-<script type="module" src="app.js?v=mic2"></script></body></html>
+<script type="module" src="app.js?v=quiet3"></script></body></html>

@@ -9,8 +9,12 @@ export class VoiceInput {
     const current=()=>this.session===s;
     s.complete=()=>{if(!current())return;this.session=null;clearTimeout(s.timer);clearTimeout(s.stopTimer);try{rec.abort();}catch{}if(!s.failed&&s.text.trim()){const submit=(!s.finalized&&!s.manual)||s.uncertain ? this.hooks.review??this.hooks.final : this.hooks.final;submit?.(s.text.trim());}else if(!s.failed)this.hooks.empty?.();};
     rec.lang='en-US';rec.interimResults=true;rec.continuous=false;
-    rec.onstart=()=>{if(current())this.hooks.start?.();};
-    rec.onresult=e=>{if(!current())return;let text='';for(let i=0;i<e.results.length;i++)text+=(text?' ':'')+e.results[i][0].transcript.trim();s.finalized=Array.from(e.results).every(r=>r.isFinal);s.uncertain=Array.from(e.results).some(r=>r[0].confidence>0 && r[0].confidence<0.7);s.text=text;this.hooks.text?.(text);clearTimeout(s.timer);if([...e.results].every(r=>r.isFinal))s.timer=setTimeout(s.complete,650);};
+    const waitForSpeech=()=>{clearTimeout(s.timer);s.timer=setTimeout(s.complete,10000);};
+    waitForSpeech();
+    rec.onstart=()=>{if(current())this.hooks.starting?.();};
+    rec.onaudiostart=()=>{if(current()){waitForSpeech();this.hooks.start?.();}};
+    rec.onspeechstart=()=>{if(current())waitForSpeech();};
+    rec.onresult=e=>{if(!current())return;let text='';for(let i=0;i<e.results.length;i++)text+=(text?' ':'')+e.results[i][0].transcript.trim();s.finalized=Array.from(e.results).every(r=>r.isFinal);s.uncertain=Array.from(e.results).some(r=>r[0].confidence>0 && r[0].confidence<0.7);s.text=text;this.hooks.text?.(text);clearTimeout(s.timer);s.timer=setTimeout(s.complete,s.finalized?350:2200);};
     rec.onerror=e=>{if(!current())return;s.failed=true;this.session=null;clearTimeout(s.timer);clearTimeout(s.stopTimer);this.hooks.error?.(e.error);};
     rec.onend=s.complete;
     try{rec.start();}catch{if(current()){this.session=null;this.hooks.error?.('start-failed');}}

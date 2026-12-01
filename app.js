@@ -1,7 +1,7 @@
 import {watchPaintings} from './camera.mjs?v=gallery8';
-import {recordings} from './recordings.mjs?v=gallery9';
+import {recordings} from './recordings.mjs?v=agevoice12';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=gallery8';
-import {VoiceInput} from './voice.mjs?v=voice10';
+import {VoiceInput} from './voice.mjs?v=agevoice12';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const workData={'222214':{artist:'Claude Monet',title:'Charing Cross Bridge: Fog on the Thames',date:'1903',image:'monet.jpg'},'230640':{artist:'Frédéric Bazille',title:'Summer Scene (Bathers)',date:'1869–1870',image:'bazille.jpg'}};
@@ -13,7 +13,7 @@ function abortCurrent(){epoch++;controller?.abort();controller=null;voiceInput.c
 let stopWatching, cameraVideo;
 function stopCamera(){stopWatching?.();stopWatching=null;cameraVideo?.parentElement?.remove();cameraVideo=null;videoStream?.getTracks().forEach(t=>t.stop());videoStream=null;}
 function note(text){let n=$('notice');if(!n){n=document.createElement('p');n.id='notice';n.className='error';n.setAttribute('role','alert');main.append(n);}n.textContent=text;}
-function setMain(html){$('short-answer').classList.remove('review-answer');$('opening-answer').value='';document.body.dataset.screen=screen;document.querySelector('.app > .conversation-log')?.remove();main.innerHTML=html;main.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
+function setMain(html){pendingTranscript='';recognitionRetries=0;$('short-answer').classList.remove('review-answer');$('opening-answer').value='';document.body.dataset.screen=screen;document.querySelector('.app > .conversation-log')?.remove();main.innerHTML=html;main.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
 const toolMarks = {
   pencil: '<path d="M12 47 42 9l10 8-30 38-13 5z"/><path d="m36 17 10 8M12 47l10 8" stroke="black" stroke-width="3"/>',
   board: '<path d="M8 14h48v34H8z"/><path d="m17 48-5 12m35-12 5 12M32 6v8" fill="none" stroke="currentColor" stroke-width="5"/><path d="M16 38 27 25l8 8 6-7 8 12z" fill="black"/>',
@@ -122,7 +122,7 @@ async function playClip(file,token) {
 }
 
 async function speakOnDevice(text,token){for(const part of text.match(/[^.!?]+[.!?]*\s*/g)||[text]){if(token!==epoch)return;await new Promise((resolve,reject)=>{const u=new SpeechSynthesisUtterance(part);const voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));u.voice=voices.find(v=>/Tessa|Samantha|Natural|Premium|Enhanced/i.test(v.name))||voices[0]||null;u.lang=u.voice?.lang||'en-US';u.rate=speed;let settled=false;const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timer);speechFinish=null;error?reject(error):resolve();};const timer=setTimeout(()=>{speechSynthesis.cancel();finish(Error('Voice playback stopped. Tap Repeat to retry.'));},Math.max(12000,part.length*160));speechFinish=()=>finish();u.onend=()=>finish();u.onerror=e=>finish(e.error==='canceled'||e.error==='interrupted'?null:Error('Voice unavailable. Tap Repeat to retry.'));speechSynthesis.speak(u);});}}
-async function say(text,listen=false){abortCurrent();main.querySelector('#notice')?.remove();lastSpoken=text;const token=epoch;const clips=audioMode==='recorded'?clipsFor(text):[];status('Guide speaking','speaking');$('voice-note').textContent=(clips.length?'Recorded voice · ':audioMode==='coral'?'Coral · ':audioMode!=='off'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
+async function say(text,listen=false){traceVoice('prompt started');abortCurrent();main.querySelector('#notice')?.remove();lastSpoken=text;const token=epoch;const clips=audioMode==='recorded'?clipsFor(text):[];status('Guide speaking','speaking');$('voice-note').textContent=(clips.length?'Recorded voice · ':audioMode==='coral'?'Coral · ':audioMode!=='off'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
  try{
  if(clips.length){for(const file of clips){if(token!==epoch)return;try{await playClip(file,token);}catch(error){
    if(token!==epoch)return;
@@ -134,6 +134,7 @@ async function say(text,listen=false){abortCurrent();main.querySelector('#notice
  }else if(audioMode!=='off'&&'speechSynthesis'in window){await speakOnDevice(text,token);}
  if(token!==epoch)return;
  if(listen && !paused && visit.mode!=='quiet' && audioMode!=='off' && !document.hidden && !$('settings').open && document.activeElement!==$('opening-answer') && !$('opening-answer').value.trim()){
+   traceVoice('prompt ended, requesting recognition');
    voiceInput.start();
    return;
  }
@@ -145,26 +146,49 @@ async function say(text,listen=false){abortCurrent();main.querySelector('#notice
    retry.textContent='Retry audio';
    retry.onclick=()=>say(text,listen);
    $('notice').append(retry);}}
+const voiceEvents=[];
+function traceVoice(event){
+  voiceEvents.push(Math.round(performance.now()/1000)+'s '+screen+' · '+event);
+  if(voiceEvents.length>18)voiceEvents.shift();
+  $('voice-events').textContent=voiceEvents.join('\n');
+}
+let recognitionRetries=0;
+let pendingTranscript='';
+function recoverVoice(error){
+  traceVoice(error);
+  $('heard').hidden=true;
+  if(paused || document.hidden || $('settings').open || visit.mode==='quiet')return;
+  if(['not-allowed','service-not-allowed','unsupported'].includes(error)){
+    return say(error==='unsupported'?'Speech recognition is unavailable in this browser.':'Microphone or speech recognition access is blocked. Please allow it in your browser settings.');
+  }
+  if(++recognitionRetries>2)return say('I still cannot hear you. Please check microphone and speech recognition access for this site.');
+  say(screen==='age'?'I didn’t catch your age. Please say your age again.':'I didn’t catch that. Please say it again.',true);
+}
 const voiceInput=new VoiceInput(SR,{
- start(){status(visit.mode==='quiet'?'Quiet looking · listening if you need me':'Listening…','listening');},
- text(text){$('heard').hidden=false;$('heard').textContent='You: '+text;},
+ starting(){traceVoice('recognizer started');status('Starting microphone…','listening');},
+ start(){traceVoice('audio started');status(visit.mode==='quiet'?'Quiet looking · listening if you need me':'Listening…','listening');},
+ text(text){traceVoice('result received');$('heard').hidden=false;$('heard').textContent='You: '+text;},
  review(text){
    $('heard').hidden=true;
-   $('short-answer').classList.add('review-answer');
-   $('opening-answer').value=text;
-   status('Check what I heard, then send or speak again');
-   $('opening-answer').focus();
+   if(pendingTranscript)return acceptTranscript(text);
+   pendingTranscript=text;
+   say('I heard '+text+'. Is that right?',true);
  },
- final(text){$('heard').hidden=true;$('short-answer').classList.remove('review-answer');$('opening-answer').value='';receive(text);},
- empty(){status('Tap the microphone to try again');$('heard').hidden=true;},
- error(error){
-   $('heard').hidden=true;
-   if(error==='no-speech'){status('Tap the microphone to try again');return;}
-   const blocked=['not-allowed','service-not-allowed','unsupported'].includes(error);
-   status(error==='unsupported'?'Open in a voice-enabled browser':blocked?'Microphone blocked':'Try the mic again');
-
- }
+ final:acceptTranscript,
+ empty(){recoverVoice('empty');},
+ error:recoverVoice
 });
+function acceptTranscript(text){
+  recognitionRetries=0;
+  $('heard').hidden=true;
+  if(pendingTranscript){
+    const original=pendingTranscript;
+    pendingTranscript='';
+    if(/^(yes|yeah|yep|correct|right|that's right)\b/i.test(text))text=original;
+    else if(/^(no|nope|wrong)[.! ]*$/i.test(text))return say('Please say your answer again.',true);
+  }
+  receive(text);
+}
 function listenNow(){if(screen==='welcome'||screen==='ended')return;if(voiceInput.session){voiceInput.finish();return;}abortCurrent();paused=false;$('pause').textContent='Pause';main.querySelector('#notice')?.remove();voiceInput.start();}
 function showCameraActions(){
   const actions=document.createElement('div');
@@ -291,7 +315,7 @@ async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text
  if(replyMode==='preview'){const decision=previewDecision(visit,text);return guide(decision.reply,decision);}
  status('Thinking…','thinking');const token=epoch;controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),25000);
  try{const r=await fetch('/conversation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({work:visit.work,turns:visit.turns.slice(-10),memory:contextFor(visit),stream:false}),signal:controller.signal});if(!r.ok)throw Error();const data=await r.json();if(token!==epoch)return;clearTimeout(timer);await guide(data.reply,{action:'live_response',source:'local_model_with_curated_records'});}catch{if(token!==epoch)return;status('Guide connection unavailable');note('The live guide did not respond. You can retry or choose Preview conversation in Settings.');}finally{clearTimeout(timer);}}
-function endVisit(){abortCurrent();stopCamera();visit=createVisit();screen='ended';controls.hidden=true;$('quick-talk').hidden=true;paused=false;setMain('<h1>Keep your<br>curiosity.</h1><p class="muted">Your visit has ended.<br>Your conversation and preferences have been cleared.</p><div class="hero-actions"><button class="primary" id="restart">Start a new visit</button></div>');$('restart').onclick=showWelcome;say('Your visit has ended. Your conversation and preferences have been cleared. Thank you for exploring with me.');}
+function endVisit(){voiceEvents.length=0;$('voice-events').textContent='';abortCurrent();stopCamera();visit=createVisit();screen='ended';controls.hidden=true;$('quick-talk').hidden=true;paused=false;setMain('<h1>Keep your<br>curiosity.</h1><p class="muted">Your visit has ended.<br>Your conversation and preferences have been cleared.</p><div class="hero-actions"><button class="primary" id="restart">Start a new visit</button></div>');$('restart').onclick=showWelcome;say('Your visit has ended. Your conversation and preferences have been cleared. Thank you for exploring with me.');}
 function syncSettings(){for(const key of ['age','knowledge','depth'])$(key).value=visit.profile[key];$('description').value=String(visit.profile.description);$('speed').value=speed;$('speed-value').value=speed.toFixed(2)+'×';$('audio-mode').value=audioMode;$('reply-mode').value=replyMode;}
 let settingsAction=null;
 function openSettings(){document.querySelector('#settings .utility').hidden=controls.hidden;settingsWasPaused=paused;abortCurrent();paused=true;syncSettings();$('settings').showModal();status('Settings');}

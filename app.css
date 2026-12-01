@@ -39,3 +39,7 @@ body[data-phase=listening] main .turn-face i{transform:translate(-22%,5%) rotate
 .stage-symbols .turn-face{margin:0}
 .stage-symbols svg{display:block;width:27px;height:27px;color:#fff}
 @media(prefers-reduced-motion:reduce){.strip-track{animation:none}.turn-face i{transition:none}}
+.strip-track svg,.strip-track .home-face{width:clamp(96px,25vw,130px);height:clamp(96px,25vw,130px);object-fit:contain}
+.strip-track svg:nth-child(even){color:white}
+.strip-track svg:nth-child(3n){color:var(--yellow)}
+#begin{font-size:clamp(26px,6.5vw,34px);min-height:68px;font-weight:700}

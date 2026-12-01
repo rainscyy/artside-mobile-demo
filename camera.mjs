@@ -4,23 +4,35 @@ export async function watchPaintings(video, works, observe) {
   canvas.width = 16;
   canvas.height = 12;
   const ctx = canvas.getContext('2d', {willReadFrequently:true});
-  function pattern(source, width, height) {
-    const w = source.videoWidth || source.naturalWidth;
-    const h = source.videoHeight || source.naturalHeight;
-    ctx.drawImage(source,(w-width)/2,(h-height)/2,width,height,0,0,16,12);
-    const pixels = ctx.getImageData(0,0,16,12).data;
-    const values = [];
-    for (let i=0;i<pixels.length;i+=4) values.push(.3*pixels[i]+.59*pixels[i+1]+.11*pixels[i+2]);
-    const mean = values.reduce((a,b)=>a+b,0)/values.length;
-    const centered = values.map(value=>value-mean);
-    const norm = Math.hypot(...centered);
-    return norm<45 ? null : centered.map(value=>value/norm);
+  // Read the frame once, then compare windows across it without further canvas reads.
+  function sample(source,width,height){
+    canvas.width=width;
+    canvas.height=height;
+    ctx.drawImage(source,0,0,width,height);
+    const rgba=ctx.getImageData(0,0,width,height).data;
+    return Float32Array.from({length:width*height},(_,i)=>.3*rgba[4*i]+.59*rgba[4*i+1]+.11*rgba[4*i+2]);
+  }
+  function similarity(frame,stride,x,y,w,h,ref){
+    let sum=0,squares=0,dot=0;
+    for(let row=0;row<12;row++){
+      const offset=Math.floor(y+(row+.5)*h/12)*stride;
+      for(let col=0;col<16;col++){
+        const v=frame[offset+Math.floor(x+(col+.5)*w/16)];
+        sum+=v;squares+=v*v;dot+=v*ref[row*16+col];
+      }
+    }
+    const norm=Math.sqrt(Math.max(0,squares-sum*sum/192));
+    return norm>45?dot/norm:0;
   }
   const references = await Promise.all(Object.entries(works).map(async ([id,work])=>{
     const image = new Image();
     image.src = 'assets/'+work.image;
     await image.decode();
-    return {id, aspect:image.width/image.height, values:pattern(image,image.width,image.height)};
+    const values=sample(image,16,12);
+    const mean=values.reduce((a,b)=>a+b,0)/values.length;
+    const centered=values.map(v=>v-mean);
+    const norm=Math.hypot(...centered)||1;
+    return {id,aspect:image.width/image.height,values:centered.map(v=>v/norm)};
   }));
   let candidate=null, since=0, lastTime=-1;
   function analyze(now){
@@ -29,12 +41,19 @@ export async function watchPaintings(video, works, observe) {
     lastSample=now;
     lastTime=video.currentTime;
 
+    const scale=96/Math.max(video.videoWidth,video.videoHeight);
+    const fw=Math.max(16,Math.round(video.videoWidth*scale));
+    const fh=Math.max(12,Math.round(video.videoHeight*scale));
+    const frame=sample(video,fw,fh);
     const scores=references.map(ref=>{
       let score=-1;
-      for (const fraction of [1,.8,.6,.4]) {
-        const width=Math.min(video.videoWidth,video.videoHeight*ref.aspect)*fraction;
-        const values=pattern(video,width,width/ref.aspect);
-        if(values && ref.values) score=Math.max(score,values.reduce((sum,v,i)=>sum+v*ref.values[i],0));
+      for(const fraction of [1,.96,.9,.8,.7,.6,.5,.4]){
+        const w=Math.min(fw,fh*ref.aspect)*fraction,h=w/ref.aspect;
+        const nx=Math.max(1,Math.ceil((fw-w)/(w*.09)));
+        const ny=Math.max(1,Math.ceil((fh-h)/(h*.09)));
+        for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
+          score=Math.max(score,similarity(frame,fw,(fw-w)*i/nx,(fh-h)*j/ny,w,h,ref.values));
+        }
       }
       return {id:ref.id,score};
     }).sort((a,b)=>b.score-a.score);

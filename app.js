@@ -1,4 +1,4 @@
-import {watchPaintings} from './camera.mjs?v=gallery8';
+import {watchPaintings} from './camera.mjs?v=frame16';
 import {recordings} from './recordings.mjs?v=describe15';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=gallery8';
 import {VisitMicrophone} from './local-voice.mjs?v=describe15';
@@ -10,8 +10,8 @@ let speed=1.15,audioMode='recorded',replyMode='preview';
 
 function status(label,p='ready'){phase=p;document.body.dataset.phase=p;const mic=$('quick-talk');mic.title=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt guide and speak':'Start microphone';mic.setAttribute('aria-label',mic.title);$('status').textContent=label;$('talk').querySelector('span').textContent=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt & speak':'Tap to speak';}
 function abortCurrent(){epoch++;controller?.abort();controller=null;voiceInput.cancel();speechFinish?.();speechFinish=null;window.speechSynthesis?.cancel();if(audio){audio.pause();audio=null;}if(audioURL){URL.revokeObjectURL(audioURL);audioURL=null;}}
-let stopWatching, cameraVideo;
-function stopCamera(){stopWatching?.();stopWatching=null;cameraVideo?.parentElement?.remove();cameraVideo=null;videoStream?.getTracks().forEach(t=>t.stop());videoStream=null;}
+let stopWatching, cameraVideo, cameraHealthTimer;
+function stopCamera(){clearInterval(cameraHealthTimer);stopWatching?.();stopWatching=null;cameraVideo?.parentElement?.remove();cameraVideo=null;videoStream?.getTracks().forEach(t=>t.stop());videoStream=null;}
 function note(text){let n=$('notice');if(!n){n=document.createElement('p');n.id='notice';n.className='error';n.setAttribute('role','alert');main.append(n);}n.textContent=text;}
 function setMain(html){pendingTranscript='';recognitionRetries=0;$('short-answer').classList.remove('review-answer');$('opening-answer').value='';document.body.dataset.screen=screen;document.querySelector('.app > .conversation-log')?.remove();main.innerHTML=html;main.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
 const toolMarks = {
@@ -202,7 +202,10 @@ const voiceInput=new VisitMicrophone({
  },
  final:acceptTranscript,
  trace:traceVoice,
- empty(reason){recoverVoice(reason);},
+ empty(reason){
+   if(screen==='camera' && videoStream){status('Looking for a painting');return;}
+   recoverVoice(reason);
+ },
  error:recoverVoice
 });
 function acceptTranscript(text){
@@ -250,17 +253,37 @@ async function openCamera(announce=false){
     viewfinder.className='viewfinder';
     viewfinder.innerHTML=orb();
     viewfinder.prepend(video);
-    document.body.append(viewfinder);
+    main.querySelector('.camera-preview').append(viewfinder);
     video.srcObject=stream;
     await video.play();
     if(stream!==videoStream)return;
-    setMain('<div class="presence camera-preview"><h1 class="sr-only">Live camera preview. Looking for a painting.</h1></div>');
+    const preview=main.querySelector('.camera-preview');
+    if(!preview)return;
+    const hint=preview.querySelector('p');
+    hint.textContent='Looking for a painting…';
+    preview.append(hint);
+    const track=stream.getVideoTracks()[0];
+    const resume=document.createElement('button');
+    resume.className='outline';resume.textContent='Restart camera';resume.hidden=true;
+    resume.onclick=()=>openCamera();preview.append(resume);
+    let lastFrameTime=video.currentTime,lastAdvance=performance.now();
+    function updatePreview(){
+      if(stream!==videoStream)return;
+      if(video.currentTime!==lastFrameTime){lastFrameTime=video.currentTime;lastAdvance=performance.now();}
+      const interrupted=track.muted || track.readyState==='ended' || performance.now()-lastAdvance>3000;
+      resume.hidden=!interrupted;
+      viewfinder.hidden=interrupted;
+      hint.textContent=interrupted?'Camera paused. Resume camera access in your browser.':'Looking for a painting…';
+    }
+    for(const event of ['mute','unmute','ended'])track.addEventListener(event,updatePreview);
+    updatePreview();
+    cameraHealthTimer=setInterval(updatePreview,1000);
     if(video.readyState>=2 && video.videoWidth){
       const label=document.createElement('span');
       label.className='feed-feedback';
       label.setAttribute('role','status');
       label.textContent='✓ Video feed detected';
-      main.append(label);
+      viewfinder.append(label);
       setTimeout(()=>label.remove(),1200);
     }
     const stop=await watchPaintings(video,workData,(id,ms)=>{
@@ -286,6 +309,7 @@ async function openCamera(announce=false){
 async function enterWork(id,detected=false){
   const first=screen!=='visit';
   if(!detected)stopCamera();
+  else if(cameraVideo)document.body.append(cameraVideo.parentElement);
   visit.work=id;visit.pendingWork=null;visit.mode='active';screen='visit';renderVisit();
   const w=workData[id];
   const intro=detected ? (first?'Welcome to Gallery 2700. The first painting in front of you is ':'In front of you now is ') : (first?'Welcome to Gallery 2700. Our first sample is ':'Our next sample is ');
@@ -374,7 +398,11 @@ for(const id of ['repeat','pause','end']){
   const button=$(id), action=button.onclick;
   button.onclick=()=>{settingsAction=action;$('settings').close();};
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){abortCurrent();voiceInput.stream?.getAudioTracks().forEach(track=>track.enabled=false);stopCamera();paused=true;if(screen!=='welcome'&&screen!=='ended'){status('Paused');$('pause').textContent='Resume';}}});window.addEventListener('pagehide',()=>{voiceInput.close();abortCurrent();stopCamera();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){abortCurrent();voiceInput.stream?.getAudioTracks().forEach(track=>track.enabled=false);stopCamera();paused=true;if(screen!=='welcome'&&screen!=='ended'){status('Paused');$('pause').textContent='Resume';}}});document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden && screen==='camera' && !videoStream && main.querySelector('.camera-preview')){
+    setMain('<section><h1>Camera paused</h1></section>');showCameraActions();
+  }
+});window.addEventListener('pagehide',()=>{voiceInput.close();abortCurrent();stopCamera();});
 showWelcome();
 for(const id of ['audio-mode','reply-mode'])for(const o of $(id).options)if(o.value==='coral'||o.value==='live')o.disabled=true;
 if(location.hostname==='127.0.0.1'||location.hostname==='localhost')fetch('/mobile/health').then(r=>r.ok?r.json():null).then(h=>{if(h){$('reply-mode').querySelector('[value=live]').disabled=false;if(h.coralConfigured){$('audio-mode').querySelector('[value=coral]').disabled=false;if(screen==='welcome')audioMode='coral';}}}).catch(()=>{});

@@ -46,7 +46,7 @@ export class VisitMicrophone {
   }
   ingest(samples){
     const turn=this.session;
-    if(!turn)return;
+    if(!turn || turn.finishing)return;
     turn.frames++;
     let sum=0;
     for(const value of samples)sum+=value*value;
@@ -64,16 +64,17 @@ export class VisitMicrophone {
     this.session=turn;
     const arm=ms=>{clearTimeout(turn.timer);turn.timer=setTimeout(()=>this.finish(),ms);};
     decoder.on('partialresult',({result})=>{
-      if(this.session!==turn || !result.partial || result.partial===turn.text)return;
+      if(this.session!==turn || turn.finishing || !result.partial || result.partial===turn.text)return;
       turn.text=result.partial;
       this.hooks.text(turn.text);
       arm(3500);
     });
     decoder.on('result',({result})=>{
-      if(this.session!==turn || !result.text.trim())return;
+      if(this.session!==turn)return;
+      if(!result.text.trim()){if(turn.finishing)this.complete(turn);return;}
       turn.text=result.text.trim();
       turn.uncertain=result.result?.some(word=>word.conf<0.6);
-      this.finish();
+      this.complete(turn);
     });
     this.stream.getAudioTracks()[0].enabled=true;
     this.context.resume().catch(()=>{if(this.session===turn){this.cancel();this.hooks.error('audio-capture');}});
@@ -81,8 +82,17 @@ export class VisitMicrophone {
     arm(14000);
   }
   finish(){
-    if(!this.session)return;
-    const {text,uncertain,frames,peak}=this.session;
+    const turn=this.session;
+    if(!turn || turn.finishing)return;
+    turn.finishing=true;
+    clearTimeout(turn.timer);
+    // Drain queued microphone samples before disposing of the recognizer.
+    turn.timer=setTimeout(()=>this.complete(turn),1500);
+    turn.decoder.retrieveFinalResult();
+  }
+  complete(turn){
+    if(this.session!==turn)return;
+    const {text,uncertain,frames,peak}=turn;
     if(!text){
       const track=this.stream.getAudioTracks()[0];
       this.hooks.trace('frames '+frames+' · peak RMS '+peak.toFixed(5)+' · '+this.context.state+' · '+(track.muted?'muted':track.readyState));

@@ -1,13 +1,13 @@
 import {watchPaintings} from './camera.mjs?v=gallery8';
 import {recordings} from './recordings.mjs?v=agevoice12';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=gallery8';
-import {VoiceInput} from './voice.mjs?v=agevoice12';
+import {VisitMicrophone} from './local-voice.mjs';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const workData={'222214':{artist:'Claude Monet',title:'Charing Cross Bridge: Fog on the Thames',date:'1903',image:'monet.jpg'},'230640':{artist:'Frédéric Bazille',title:'Summer Scene (Bathers)',date:'1869–1870',image:'bazille.jpg'}};
 let visit=createVisit(),screen='welcome',lastSpoken='',phase='ready',epoch=0,speechFinish=null,audio=null,audioURL=null,controller=null,videoStream=null,paused=false,settingsWasPaused=false;
 let speed=1.15,audioMode='recorded',replyMode='preview';
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+
 function status(label,p='ready'){phase=p;document.body.dataset.phase=p;const mic=$('quick-talk');mic.title=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt guide and speak':'Start microphone';mic.setAttribute('aria-label',mic.title);$('status').textContent=label;$('talk').querySelector('span').textContent=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt & speak':'Tap to speak';}
 function abortCurrent(){epoch++;controller?.abort();controller=null;voiceInput.cancel();speechFinish?.();speechFinish=null;window.speechSynthesis?.cancel();if(audio){audio.pause();audio=null;}if(audioURL){URL.revokeObjectURL(audioURL);audioURL=null;}}
 let stopWatching, cameraVideo;
@@ -45,8 +45,28 @@ function showWelcome() {
   $('quick-talk').hidden=true;
   const strip=[orb(), ...Object.keys(toolMarks).map(mark)].join('');
   setMain(`<section id="home"><h1 class="hero">Art<br>Side</h1><div class="art-strip" aria-hidden="true"><div class="strip-track"><div>${strip}</div><div>${strip}</div></div></div><button id="begin" class="primary">Let’s begin</button></section>`);
-  $('begin').onclick=()=>{
-    controls.hidden=false;$('quick-talk').hidden=false;go('name');};
+  $('begin').onclick=async()=>{
+    const button=$('begin');
+    button.disabled=true;
+    button.textContent='Allow microphone access…';
+    // Start playback on the visitor's tap so subsequent prompts use the same unlocked player.
+    recordedPlayer.src='assets/voice/'+recordings[onboarding.name.say];
+    recordedPlayer.muted=true;
+    const unlock=recordedPlayer.play().catch(()=>{}).then(()=>{recordedPlayer.pause();recordedPlayer.muted=false;});
+    try{
+      if(!await voiceInput.open())return;
+      await unlock;
+    }catch(error){
+      note(error.name==='NotAllowedError'?'Allow microphone access for this site to use voice.':'Voice setup failed. Check your connection and try again.');
+      button.disabled=false;button.textContent='Retry voice setup';
+      if(!$('text-start')){
+        const fallback=document.createElement('button');fallback.id='text-start';fallback.className='outline';fallback.textContent='Continue with text';
+        fallback.onclick=()=>{audioMode='off';controls.hidden=false;go('name');};main.append(fallback);
+      }
+      return;
+    }
+    controls.hidden=false;$('quick-talk').hidden=false;go('name');
+  };
 }
 const descriptionInvitation = 'Would you like me to describe what each painting looks like, including who or what is in it and where things are?';
 const onboarding={
@@ -164,7 +184,8 @@ function recoverVoice(error){
   if(++recognitionRetries>2)return say('I still cannot hear you. Please check microphone and speech recognition access for this site.');
   say(screen==='age'?'I didn’t catch your age. Please say your age again.':'I didn’t catch that. Please say it again.',true);
 }
-const voiceInput=new VoiceInput(SR,{
+const voiceInput=new VisitMicrophone({
+ loading(){if($('begin'))$('begin').textContent='Loading English voice recognition (first visit: 40 MB)…';},
  starting(){traceVoice('recognizer started');status('Starting microphone…','listening');},
  start(){traceVoice('audio started');status(visit.mode==='quiet'?'Quiet looking · listening if you need me':'Listening…','listening');},
  text(text){traceVoice('result received');$('heard').hidden=false;$('heard').textContent='You: '+text;},
@@ -315,7 +336,7 @@ async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text
  if(replyMode==='preview'){const decision=previewDecision(visit,text);return guide(decision.reply,decision);}
  status('Thinking…','thinking');const token=epoch;controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),25000);
  try{const r=await fetch('/conversation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({work:visit.work,turns:visit.turns.slice(-10),memory:contextFor(visit),stream:false}),signal:controller.signal});if(!r.ok)throw Error();const data=await r.json();if(token!==epoch)return;clearTimeout(timer);await guide(data.reply,{action:'live_response',source:'local_model_with_curated_records'});}catch{if(token!==epoch)return;status('Guide connection unavailable');note('The live guide did not respond. You can retry or choose Preview conversation in Settings.');}finally{clearTimeout(timer);}}
-function endVisit(){voiceEvents.length=0;$('voice-events').textContent='';abortCurrent();stopCamera();visit=createVisit();screen='ended';controls.hidden=true;$('quick-talk').hidden=true;paused=false;setMain('<h1>Keep your<br>curiosity.</h1><p class="muted">Your visit has ended.<br>Your conversation and preferences have been cleared.</p><div class="hero-actions"><button class="primary" id="restart">Start a new visit</button></div>');$('restart').onclick=showWelcome;say('Your visit has ended. Your conversation and preferences have been cleared. Thank you for exploring with me.');}
+function endVisit(){voiceInput.close();voiceEvents.length=0;$('voice-events').textContent='';abortCurrent();stopCamera();visit=createVisit();screen='ended';controls.hidden=true;$('quick-talk').hidden=true;paused=false;setMain('<h1>Keep your<br>curiosity.</h1><p class="muted">Your visit has ended.<br>Your conversation and preferences have been cleared.</p><div class="hero-actions"><button class="primary" id="restart">Start a new visit</button></div>');$('restart').onclick=showWelcome;say('Your visit has ended. Your conversation and preferences have been cleared. Thank you for exploring with me.');}
 function syncSettings(){for(const key of ['age','knowledge','depth'])$(key).value=visit.profile[key];$('description').value=String(visit.profile.description);$('speed').value=speed;$('speed-value').value=speed.toFixed(2)+'×';$('audio-mode').value=audioMode;$('reply-mode').value=replyMode;}
 let settingsAction=null;
 function openSettings(){document.querySelector('#settings .utility').hidden=controls.hidden;settingsWasPaused=paused;abortCurrent();paused=true;syncSettings();$('settings').showModal();status('Settings');}
@@ -343,7 +364,7 @@ for(const id of ['repeat','pause','end']){
   const button=$(id), action=button.onclick;
   button.onclick=()=>{settingsAction=action;$('settings').close();};
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){abortCurrent();stopCamera();paused=true;if(screen!=='welcome'&&screen!=='ended'){status('Paused');$('pause').textContent='Resume';}}});window.addEventListener('pagehide',()=>{abortCurrent();stopCamera();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){abortCurrent();stopCamera();paused=true;if(screen!=='welcome'&&screen!=='ended'){status('Paused');$('pause').textContent='Resume';}}});window.addEventListener('pagehide',()=>{voiceInput.close();abortCurrent();stopCamera();});
 showWelcome();
 for(const id of ['audio-mode','reply-mode'])for(const o of $(id).options)if(o.value==='coral'||o.value==='live')o.disabled=true;
 if(location.hostname==='127.0.0.1'||location.hostname==='localhost')fetch('/mobile/health').then(r=>r.ok?r.json():null).then(h=>{if(h){$('reply-mode').querySelector('[value=live]').disabled=false;if(h.coralConfigured){$('audio-mode').querySelector('[value=coral]').disabled=false;if(screen==='welcome')audioMode='coral';}}}).catch(()=>{});

@@ -87,5 +87,6 @@ export const recordings = {
   "Our next sample is Summer Scene (Bathers) by Frédéric Bazille.": "7adfecc1442e.mp3",
   "May I use your camera to recognize the painting in front of you? Or we can try a sample.": "camera-permission.mp3",
   "I didn’t catch your age. Please say your age again.": "age-retry.mp3",
-  "I didn’t catch that. Please say it again.": "voice-retry.mp3"
+  "I didn’t catch that. Please say it again.": "voice-retry.mp3",
+  "Your microphone is not sending sound. I will listen again.": "input-silent.mp3"
 };

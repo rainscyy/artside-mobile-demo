@@ -3,6 +3,11 @@ export class VisitMicrophone {
   constructor(hooks) { this.hooks=hooks; this.session=null; this.generation=0; }
   async open(){
     const generation=++this.generation;
+    this.audioSession=navigator.audioSession;
+    if(this.audioSession){
+      this.previousType=this.audioSession.type;
+      try{this.audioSession.type='play-and-record';}catch{}
+    }
     const context=new AudioContext();
     this.context=context;
     const ready=context.resume();
@@ -10,26 +15,41 @@ export class VisitMicrophone {
       const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
       if(generation!==this.generation){stream.getTracks().forEach(t=>t.stop());return false;}
       this.stream=stream;
-      stream.getAudioTracks()[0].enabled=false;
       this.hooks.loading();
       await ready;
       const model=await Vosk.createModel(new URL('assets/asr/english.tar.gz',document.baseURI).href,-1);
       if(generation!==this.generation){model.terminate();return false;}
       this.model=model;
       this.source=context.createMediaStreamSource(stream);
-      this.node=context.createScriptProcessor(4096,1,1);
-      this.node.onaudioprocess=event=>this.session?.decoder.acceptWaveform(event.inputBuffer);
+      if(context.audioWorklet){
+        await context.audioWorklet.addModule(new URL('microphone-processor.js',import.meta.url));
+        if(generation!==this.generation)return false;
+        this.node=new AudioWorkletNode(context,'visit-microphone');
+        this.node.port.onmessage=({data})=>this.ingest(data);
+      }else{
+        this.node=context.createScriptProcessor(4096,1,1);
+        this.node.onaudioprocess=event=>this.ingest(event.inputBuffer.getChannelData(0));
+      }
       this.source.connect(this.node);
       this.node.connect(context.destination);
       return true;
     }catch(error){if(generation===this.generation)this.close();throw error;}
+  }
+  ingest(samples){
+    const turn=this.session;
+    if(!turn)return;
+    if(!turn.frames++)this.hooks.start();
+    let sum=0;
+    for(const value of samples)sum+=value*value;
+    turn.peak=Math.max(turn.peak,Math.sqrt(sum/samples.length));
+    turn.decoder.acceptWaveformFloat(samples,this.context.sampleRate);
   }
   start(){
     this.cancel();
     if(!this.model || this.stream.getAudioTracks()[0].readyState!=='live'){this.hooks.error('audio-capture');return;}
     const decoder=new this.model.KaldiRecognizer(this.context.sampleRate);
     decoder.setWords(true);
-    const turn={decoder,text:''};
+    const turn={decoder,text:'',frames:0,peak:0};
     this.session=turn;
     const arm=ms=>{clearTimeout(turn.timer);turn.timer=setTimeout(()=>this.finish(),ms);};
     decoder.on('partialresult',({result})=>{
@@ -46,21 +66,24 @@ export class VisitMicrophone {
     });
     this.stream.getAudioTracks()[0].enabled=true;
     this.context.resume().catch(()=>{if(this.session===turn){this.cancel();this.hooks.error('audio-capture');}});
-    this.hooks.start();
+    this.hooks.starting();
     arm(14000);
   }
   finish(){
     if(!this.session)return;
-    const {text,uncertain}=this.session;
+    const {text,uncertain,frames,peak}=this.session;
+    if(!text){
+      const track=this.stream.getAudioTracks()[0];
+      this.hooks.trace('frames '+frames+' · peak RMS '+peak.toFixed(5)+' · '+this.context.state+' · '+(track.muted?'muted':track.readyState));
+    }
     this.cancel();
-    if(!text)this.hooks.empty();
+    if(!text)this.hooks.empty(!frames?'no-audio-frames':peak<0.0001?'silent-input':'no-words');
     else if(uncertain)this.hooks.review(text);
     else this.hooks.final(text);
   }
   cancel(){
     const turn=this.session;
     this.session=null;
-    if(this.stream)this.stream.getAudioTracks().forEach(track=>track.enabled=false);
     if(turn){clearTimeout(turn.timer);turn.decoder.remove();}
   }
   close(){
@@ -69,6 +92,7 @@ export class VisitMicrophone {
     this.stream?.getTracks().forEach(track=>track.stop());
     this.node?.disconnect();this.source?.disconnect();
     this.model?.terminate();this.context?.close().catch(()=>{});
+    if(this.audioSession){try{this.audioSession.type=this.previousType;}catch{}}
     this.stream=this.node=this.source=this.model=this.context=null;
   }
 }

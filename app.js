@@ -1,7 +1,7 @@
 import {watchPaintings} from './camera.mjs?v=gallery8';
-import {recordings} from './recordings.mjs?v=agevoice12';
+import {recordings} from './recordings.mjs?v=mic14';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=gallery8';
-import {VisitMicrophone} from './local-voice.mjs';
+import {VisitMicrophone} from './local-voice.mjs?v=mic14';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const workData={'222214':{artist:'Claude Monet',title:'Charing Cross Bridge: Fog on the Thames',date:'1903',image:'monet.jpg'},'230640':{artist:'Frédéric Bazille',title:'Summer Scene (Bathers)',date:'1869–1870',image:'bazille.jpg'}};
@@ -182,6 +182,7 @@ function recoverVoice(error){
     return say(error==='unsupported'?'Speech recognition is unavailable in this browser.':'Microphone or speech recognition access is blocked. Please allow it in your browser settings.');
   }
   if(++recognitionRetries>2)return say('I still cannot hear you. Please check microphone and speech recognition access for this site.');
+  if(error==='no-audio-frames'||error==='silent-input')return say('Your microphone is not sending sound. I will listen again.',true);
   say(screen==='age'?'I didn’t catch your age. Please say your age again.':'I didn’t catch that. Please say it again.',true);
 }
 const voiceInput=new VisitMicrophone({
@@ -196,7 +197,8 @@ const voiceInput=new VisitMicrophone({
    say('I heard '+text+'. Is that right?',true);
  },
  final:acceptTranscript,
- empty(){recoverVoice('empty');},
+ trace:traceVoice,
+ empty(reason){recoverVoice(reason);},
  error:recoverVoice
 });
 function acceptTranscript(text){
@@ -364,7 +366,7 @@ for(const id of ['repeat','pause','end']){
   const button=$(id), action=button.onclick;
   button.onclick=()=>{settingsAction=action;$('settings').close();};
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){abortCurrent();stopCamera();paused=true;if(screen!=='welcome'&&screen!=='ended'){status('Paused');$('pause').textContent='Resume';}}});window.addEventListener('pagehide',()=>{voiceInput.close();abortCurrent();stopCamera();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){abortCurrent();voiceInput.stream?.getAudioTracks().forEach(track=>track.enabled=false);stopCamera();paused=true;if(screen!=='welcome'&&screen!=='ended'){status('Paused');$('pause').textContent='Resume';}}});window.addEventListener('pagehide',()=>{voiceInput.close();abortCurrent();stopCamera();});
 showWelcome();
 for(const id of ['audio-mode','reply-mode'])for(const o of $(id).options)if(o.value==='coral'||o.value==='live')o.disabled=true;
 if(location.hostname==='127.0.0.1'||location.hostname==='localhost')fetch('/mobile/health').then(r=>r.ok?r.json():null).then(h=>{if(h){$('reply-mode').querySelector('[value=live]').disabled=false;if(h.coralConfigured){$('audio-mode').querySelector('[value=coral]').disabled=false;if(screen==='welcome')audioMode='coral';}}}).catch(()=>{});

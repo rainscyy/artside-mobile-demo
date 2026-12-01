@@ -19,8 +19,8 @@ export function previewDecision(visit,text){
 }
 
 export const visitors = [
-  ['Child','8-12'], ['High school student','13-17'], ['College student','college'],
-  ['Working adult','18+'], ['Older adult','older']
+  ['Child','8-12'], ['Middle or high school student','13-17'], ['College student','college'],
+  ['Graduate student','grad'], ['Adult','18+'], ['Older adult','older'], ['Something else','other']
 ];
 
 export function spokenProfile(raw) {
@@ -32,12 +32,20 @@ export function spokenProfile(raw) {
     .replace(new RegExp('\\b('+units.join('|')+')\\b','g'),word=>String(units.indexOf(word)));
   const match = numberText.match(/\b\d{1,3}\b/);
   const n = match ? Number(match[0]) : null;
-  const labels = [/\b(child|kid|elementary)/,/\b(high school|teen)/,/\b(college|university|undergrad)/,/\b(working adult|middle aged)/,/\b(older adult|senior|retired)/];
-  const index = labels.findIndex(pattern=>pattern.test(text));
-  const age = index>=0 ? visitors[index][1] : n===null||n<1||n>120 ? null : n<13?'8-12':n<18?'13-17':n<25?'college':n<65?'18+':'older';
+  const groups = [
+    ['grad', /\b(grad(?:uate)? (?:school|student)|postgrad|master'?s|ph\.?d\.?|doctoral)/],
+    ['13-17', /\b(middle school|junior high|high school|secondary school|teen)/],
+    ['college', /\b(college|university|undergrad)/],
+    ['8-12', /\b(child|kid|elementary|primary school)/],
+    ['older', /\b(older adult|senior|retired)/],
+    ['18+', /\b(adult|middle aged)/],
+    ['other', /\b(other|something else|none of these)/]
+  ];
+  const identified = groups.find(([,pattern])=>pattern.test(text));
+  const age = identified?.[0] ?? (n===null||n<1||n>120 ? null : n<13?'8-12':n<18?'13-17':n<65?'18+':'older');
   let knowledge=null;
   if (/not (?:very |that )?familiar|unfamiliar|beginner|new to|know (?:very )?little|don't know much|no experience|^new$/.test(text)) knowledge='new';
-  else if (/a (?:little|bit)|some/.test(text)) knowledge='some';
+  else if (/a (?:little|bit)|\bsome\b/.test(text)) knowledge='some';
   else if (/familiar|expert|art history|know (?:a lot|art well)|study art|studied art/.test(text)) knowledge='familiar';
   return {age,knowledge};
 }
@@ -45,6 +53,7 @@ export function spokenProfile(raw) {
 const bridgeLines = {
   '8-12': 'The fog’s playing hide-and-seek with the bridge. See that little bit peeking out? The rest is almost the same blue as the mist.',
   '13-17': 'Look halfway across the bridge. The blue of the bridge gets so close to the blue of the fog that you lose the edge. Painters call that low contrast.',
+  grad: 'Follow the bridge until its edge fades. Where the colors meet, can you tell which marks belong to the bridge and which belong to the fog?',
   college: 'The bridge almost disappears, yet the little orange sun is easy to pick out. Compare the color on either side of the sun with the color on either side of the bridge.',
   '18+': 'Think of a skyline on a misty morning. You can recognize the silhouette even when individual buildings fade. Here, the bridge and the fog share much the same blue.',
   older: 'The bridge runs across the middle of the painting. On the right, you can see its dark edge. Toward the middle, the blue of the bridge blends into the blue of the fog.',

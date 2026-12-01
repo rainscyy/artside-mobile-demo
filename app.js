@@ -24,13 +24,25 @@ function mark(name) {
   return `<svg viewBox="0 0 64 64" aria-hidden="true" fill="currentColor">${toolMarks[name]}</svg>`;
 }
 function orb() {
-  return '<span class="turn-face" aria-hidden="true"><i></i></span>';
+  return `<svg class="petal-guide" viewBox="0 0 96 100" aria-hidden="true" focusable="false">
+    <g stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path class="step-back" d="M36 64 Q35 76 32 85 L23 87"/>
+      <path class="step-front" d="M56 65 Q58 76 60 84 L69 83"/>
+    </g>
+    <g class="petal-body">
+      <path fill="currentColor" d="M19 39 C9 19 32 5 46 24 C57 3 85 13 78 35 C99 43 88 70 68 66 C59 86 34 83 29 69 C6 74 1 48 19 39Z"/>
+      <g class="petal-expression" fill="#111">
+        <circle cx="37" cy="45" r="2.7"/><circle cx="49" cy="44" r="2.7"/>
+        <path class="petal-mouth" d="M38 52 Q44 59 51 51" stroke="#111" fill="none" stroke-width="3.2" stroke-linecap="round"/>
+      </g>
+    </g>
+  </svg>`;
 }
 function showWelcome() {
   screen='welcome';
   controls.hidden=true;
   $('quick-talk').hidden=true;
-  const strip=['<img class="home-face" src="assets/guide.png" alt="">', ...Object.keys(toolMarks).map(mark)].join('');
+  const strip=[orb(), ...Object.keys(toolMarks).map(mark)].join('');
   setMain(`<section id="home"><h1 class="hero">Art<br>Side</h1><div class="art-strip" aria-hidden="true"><div class="strip-track"><div>${strip}</div><div>${strip}</div></div></div><button id="begin" class="primary">Let’s begin</button></section>`);
   $('begin').onclick=()=>{controls.hidden=false;$('quick-talk').hidden=false;go('name');};
 }
@@ -44,7 +56,7 @@ const onboarding={
 };
 async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next],stage={name:'pencil',age:'board',knowledge:'palette',access:'lens',camera:'lens'}[next];setMain(`<div class="stage-symbols">${orb()}<span>${mark(stage)}</span></div>${next==='age'&&visit.profile.name?`<p class="greeting">Hello, ${esc(visit.profile.name)}!</p>`:''}<h1>${s.title}</h1>${choices(s.choices)}`);bindChoices();syncSettings();await say(s.say,true);}
 function renderVisit(){const w=workData[visit.work];setMain(`<div class="work-strip"><img src="assets/${w.image}" alt="${esc(w.title)}"><div><p>${esc(w.title)}</p><span>${w.artist} · ${w.date}</span></div></div>${orb()}<h1 class="sr-only">Conversation with your guide</h1><p id="guide-copy" class="guide-copy">What catches your attention?</p><a class="source" href="https://harvardartmuseums.org/collections/object/${visit.work}" target="_blank" rel="noopener">Museum record ↗</a><div id="transition"></div><details class="conversation-log" open><summary>Read our conversation</summary><div id="log"></div></details>${location.search.includes('debug=1')?'<details><summary>Developer · visit memory</summary><pre id="debug"></pre></details>':''}`);controls.after(main.querySelector('.conversation-log'));renderLog();}
-function renderLog(){if($('log'))$('log').innerHTML=visit.turns.map(t=>`<div class="chat-row ${t.role}"><img src="assets/${t.role==='user'?'visitor':'guide'}.png" alt=""><p><b>${t.role==='user'?'YOU':'ARTSIDE'}</b>${esc(t.content)}</p></div>`).join('');if($('debug'))$('debug').textContent=JSON.stringify({...contextFor(visit),decisions:visit.decisions},null,2);}
+function renderLog(){if($('log'))$('log').innerHTML=visit.turns.map(t=>`<div class="chat-row ${t.role}">${t.role==='user'?'<img src="assets/visitor.png" alt="">':orb()}<p><b>${t.role==='user'?'YOU':'ARTSIDE'}</b>${esc(t.content)}</p></div>`).join('');if($('debug'))$('debug').textContent=JSON.stringify({...contextFor(visit),decisions:visit.decisions},null,2);}
 async function guide(text,{listen=true,action='orientation',source='prepared'}={}){if(screen==='visit'){remember(visit,'assistant',text);visit.decisions.push({action,source,policy:'handwritten-baseline-not-RL'});visit.decisions=visit.decisions.slice(-20);$('guide-copy').textContent=text;renderLog();}await say(text,listen);}
 async function say(text,listen=false){abortCurrent();lastSpoken=text;const token=epoch;status('Guide speaking','speaking');$('voice-note').textContent=(audioMode==='coral'?'Coral · ':audioMode==='device'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
  try{
@@ -62,7 +74,7 @@ const voiceInput=new VoiceInput(SR,{
 });
 function listenNow(){if(screen==='welcome'||screen==='ended')return;if(voiceInput.session){voiceInput.finish();return;}abortCurrent();paused=false;$('pause').textContent='Pause';$('typing').open=false;main.querySelector('#notice')?.remove();voiceInput.start();}
 async function openCamera(){abortCurrent();const token=epoch;status('Opening camera');try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera needs HTTPS or localhost. You can still choose a sample.');const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(token!==epoch){stream.getTracks().forEach(t=>t.stop());return;}stopCamera();videoStream=stream;main.querySelector('video')?.remove();const video=document.createElement('video');video.className='camera';video.autoplay=true;video.muted=true;video.playsInline=true;video.setAttribute('aria-label','Live camera preview; artwork recognition is not connected');video.srcObject=stream;main.querySelector('.choices').before(video);await video.play();status('Camera on · preview only');await say('Your camera preview is on. This preview does not identify artwork yet. Say Monet or Bazille to choose a sample.',true);}catch(e){status('Camera unavailable');note(e.message||'Camera access was not allowed. Choose a sample to continue.');await say('The camera could not open. You can still say Monet or Bazille to explore a sample.',true);}}
-async function enterWork(id){stopCamera();visit.work=id;visit.pendingWork=null;visit.mode='active';screen='visit';renderVisit();const text=id==='222214'?(visit.profile.description?'Welcome to Gallery 2700. We’re exploring a sample: Monet’s Charing Cross Bridge, Fog on the Thames. A wide river fills the foreground. A bridge stretches across the middle, softened by blue, green and pink tones. A small warm sun appears toward the upper left.':'Welcome to Gallery 2700. Let’s explore Monet’s Charing Cross Bridge, Fog on the Thames. '+({
+async function enterWork(id){const switching=screen==='visit'&&id!==visit.work;stopCamera();visit.work=id;visit.pendingWork=null;visit.mode='active';screen='visit';renderVisit();if(switching)main.querySelector('.petal-guide')?.classList.add('walking');const text=id==='222214'?(visit.profile.description?'Welcome to Gallery 2700. We’re exploring a sample: Monet’s Charing Cross Bridge, Fog on the Thames. A wide river fills the foreground. A bridge stretches across the middle, softened by blue, green and pink tones. A small warm sun appears toward the upper left.':'Welcome to Gallery 2700. Let’s explore Monet’s Charing Cross Bridge, Fog on the Thames. '+({
  '8-12':'I spy a little bridge peeking out. Where do you think the rest is hiding?',
  '13-17':'Try following the bridge from the right. Where does its outline fade?',
  college:'Which catches your eye first, the bridge or the sun?',

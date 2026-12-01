@@ -44,3 +44,21 @@ body[data-phase=listening] main .turn-face i{transform:translate(-22%,5%) rotate
 .strip-track svg:nth-child(3n){color:var(--yellow)}
 #begin{font-size:clamp(26px,6.5vw,34px);min-height:68px;font-weight:700}
 #settings-open { display:grid; place-items:center; min-width:48px; min-height:48px; color:white; }
+
+.petal-guide, .stage-symbols > .petal-guide {
+  display:block; width:86px; height:auto; color:var(--yellow); flex:none;
+}
+main > .petal-guide { margin:12px 0 20px }
+.chat-row .petal-guide { width:32px; height:36px }
+.strip-track .petal-guide { color:white }
+.petal-expression { transition:transform .35s ease }
+body[data-phase=speaking] main .petal-expression { transform:translate(4px,-1px) rotate(3deg); transform-origin:45px 48px }
+body[data-phase=listening] main .petal-expression { transform:translate(-3px,1px) }
+body[data-phase=speaking] main .petal-mouth { transform-origin:44px 52px; animation:guide-talk .65s ease-in-out infinite alternate }
+@keyframes guide-talk { to { transform:scale(.8,1.55) } }
+.walking .step-back, .walking .step-front { transform-origin:48px 65px; animation:guide-step .44s ease-in-out 4 alternate }
+.walking .step-front { animation-direction:alternate-reverse }
+.walking .petal-body { animation:guide-hop .44s ease-in-out 4 }
+@keyframes guide-step { from { transform:rotate(-13deg) } to { transform:rotate(13deg) } }
+@keyframes guide-hop { 50% { transform:translateY(-3px) rotate(1deg) } }
+@media(prefers-reduced-motion:reduce){.petal-expression{transition:none}}

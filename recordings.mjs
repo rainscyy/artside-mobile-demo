@@ -72,5 +72,17 @@ export const recordings = {
   "You can say your age in years, or say skip.": "f26c90710b9a.mp3",
   "Your camera preview is on. This preview does not identify artwork yet. Say Monet or Bazille to choose a sample.": "9beb317c4de5.mp3",
   "Your visit has ended. Your conversation and preferences have been cleared. Thank you for exploring with me.": "dcbabe9b378c.mp3",
-  "You’ve been exploring Monet’s misty river. We could compare it with Bazille’s Summer Scene (Bathers), where figures appear in a sunlit landscape. Would you like to explore that next?": "44290731c2b0.mp3"
+  "You’ve been exploring Monet’s misty river. We could compare it with Bazille’s Summer Scene (Bathers), where figures appear in a sunlit landscape. Would you like to explore that next?": "44290731c2b0.mp3",
+  "Would you like me to describe what each painting looks like, including who or what is in it and where things are?": "59a8e6b0fb34.mp3",
+  "A river and a long bridge are barely visible through blue-gray fog. The bridge crosses the middle of the picture. A small pink sun glows high on the left, and a streak of pink light lies on the water below.": "e9a6d4a3742d.mp3",
+  "Several men gather around a pool among trees. On the left, a man leans against a tree. At the bottom, a swimmer faces away with his arms raised. On the right, a man on the bank holds the hand of another who is climbing out.": "bcc053f90882.mp3",
+  "Your camera is on. Point it toward a painting and pause for a moment.": "fdc83b8b6bf2.mp3",
+  "Welcome to Gallery 2700. The first painting in front of you is Charing Cross Bridge: Fog on the Thames by Claude Monet.": "cf2eb84655b7.mp3",
+  "Welcome to Gallery 2700. The first painting in front of you is Summer Scene (Bathers) by Frédéric Bazille.": "041e481056fb.mp3",
+  "In front of you now is Charing Cross Bridge: Fog on the Thames by Claude Monet.": "67e22bd23bf2.mp3",
+  "In front of you now is Summer Scene (Bathers) by Frédéric Bazille.": "db61f4eddc91.mp3",
+  "Welcome to Gallery 2700. Our first sample is Charing Cross Bridge: Fog on the Thames by Claude Monet.": "3bbc950a88cb.mp3",
+  "Welcome to Gallery 2700. Our first sample is Summer Scene (Bathers) by Frédéric Bazille.": "86b04ae1f75c.mp3",
+  "Our next sample is Charing Cross Bridge: Fog on the Thames by Claude Monet.": "4a79fd789690.mp3",
+  "Our next sample is Summer Scene (Bathers) by Frédéric Bazille.": "7adfecc1442e.mp3"
 };

@@ -93,3 +93,28 @@ main:has(.presence) { display:flex; flex-direction:column }
 .app:has(.presence) #talk { width:64px; height:64px; margin-inline:auto; border-radius:50%; padding:0 }
 .app:has(.presence) #talk span { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
 .app:has(.presence) #controls { border:0; text-align:center }
+
+.viewfinder > .petal-guide { display:none }
+body:has(.camera-preview) .viewfinder {
+  top:50%; left:50%; transform:translate(-50%,-50%);
+  position:fixed; width:max-content; pointer-events:none;
+}
+body:has(.camera-preview) .camera-feed {
+  position:static; width:auto; height:auto; max-width:min(88vw,480px);
+  max-height:42svh; display:block; opacity:1;
+}
+body:has(.camera-preview) .viewfinder > .petal-guide {
+  position:absolute; top:100%; left:50%; transform:translateX(-50%);
+  margin-top:min(1.5svh,12px); display:block; width:clamp(36px,8svh,68px); height:auto;
+}
+.viewfinder .petal-expression { transform:translate(3px,-7px) }
+.viewfinder .petal-expression circle { transform:translateY(-2px) }
+@media (orientation:landscape) and (max-height:500px) {
+  body:has(.camera-preview) .camera-feed { max-height:30svh }
+
+}
+.feed-feedback {
+  position:fixed; top:25svh; left:50%; transform:translateX(-50%);
+  z-index:2; pointer-events:none; white-space:nowrap;
+  color:#ffffa3; background:#101010df; padding:.45em .8em; border-radius:2em;
+}

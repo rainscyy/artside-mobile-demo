@@ -23,10 +23,12 @@ export async function watchPaintings(video, works, observe) {
     return {id, aspect:image.width/image.height, values:pattern(image,image.width,image.height)};
   }));
   let candidate=null, since=0, lastTime=-1;
-  const timer=setInterval(()=>{
-    if (video.readyState<2 || video.currentTime===lastTime) {candidate=null;return;}
+  function analyze(now){
+    if (video.readyState<2 || video.currentTime===lastTime) return;
+    if (now-lastSample>600) candidate=null;
+    lastSample=now;
     lastTime=video.currentTime;
-    const now=performance.now();
+
     const scores=references.map(ref=>{
       let score=-1;
       for (const fraction of [1,.8,.6,.4]) {
@@ -39,6 +41,17 @@ export async function watchPaintings(video, works, observe) {
     const id=scores[0].score>.82 && scores[0].score-scores[1].score>.10 ? scores[0].id : null;
     if(id!==candidate){candidate=id;since=now;}
     observe(candidate,candidate ? now-since : 0);
-  },300);
+  }
+  let lastSample=-Infinity;
+  if (typeof video.requestVideoFrameCallback === 'function') {
+    let callback;
+    function onFrame(now) {
+      if (now-lastSample>=200) analyze(now);
+      callback=video.requestVideoFrameCallback(onFrame);
+    }
+    callback=video.requestVideoFrameCallback(onFrame);
+    return ()=>video.cancelVideoFrameCallback(callback);
+  }
+  const timer=setInterval(()=>analyze(performance.now()),200);
   return ()=>clearInterval(timer);
 }

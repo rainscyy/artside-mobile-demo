@@ -1,6 +1,6 @@
-import {watchPaintings} from './camera.mjs';
-import {recordings} from './recordings.mjs';
-import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs';
+import {watchPaintings} from './camera.mjs?v=gallery8';
+import {recordings} from './recordings.mjs?v=gallery8';
+import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=gallery8';
 import {VoiceInput} from './voice.mjs';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,7 +11,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function status(label,p='ready'){phase=p;document.body.dataset.phase=p;const mic=$('quick-talk');mic.title=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt guide and speak':'Start microphone';mic.setAttribute('aria-label',mic.title);$('status').textContent=label;$('talk').querySelector('span').textContent=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt & speak':'Tap to speak';}
 function abortCurrent(){epoch++;controller?.abort();controller=null;voiceInput.cancel();speechFinish?.();speechFinish=null;window.speechSynthesis?.cancel();if(audio){audio.pause();audio=null;}if(audioURL){URL.revokeObjectURL(audioURL);audioURL=null;}}
 let stopWatching, cameraVideo;
-function stopCamera(){stopWatching?.();stopWatching=null;cameraVideo?.remove();cameraVideo=null;videoStream?.getTracks().forEach(t=>t.stop());videoStream=null;}
+function stopCamera(){stopWatching?.();stopWatching=null;cameraVideo?.parentElement?.remove();cameraVideo=null;videoStream?.getTracks().forEach(t=>t.stop());videoStream=null;}
 function note(text){let n=$('notice');if(!n){n=document.createElement('p');n.id='notice';n.className='error';n.setAttribute('role','alert');main.append(n);}n.textContent=text;}
 function setMain(html){document.body.dataset.screen=screen;document.querySelector('.app > .conversation-log')?.remove();main.innerHTML=html;main.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
 const toolMarks = {
@@ -66,12 +66,12 @@ function showWelcome() {
     }
     controls.hidden=false;$('quick-talk').hidden=false;go('name');};
 }
-const descriptionInvitation = 'I can guide you by voice and describe what’s in each artwork, so you can explore without looking at the screen. Would you like that today?';
+const descriptionInvitation = 'Would you like me to describe what each painting looks like, including who or what is in it and where things are?';
 const onboarding={
  name:{title:'What’s your <strong>name</strong>?',say:'Hi there. What should I call you?',hint:'A first name is enough. You can skip this.',choices:[['Skip','skip',true]]},
  age:{title:'How <strong>old</strong> are you?',say:'How old are you? You can tell me your age, or just say something like “I’m in high school.” Whatever feels right.',choices:[...visitors,['Prefer not to say','skip',true]]},
  knowledge:{title:'Is <strong>art</strong> new to you?',say:'How about art? Is it pretty new to you, or do you already know your way around a painting?',hint:'There’s nothing you need to know in advance.',choices:[['I’m new to this','new'],['I know a little','some'],['I’m familiar with art','familiar'],['Skip','skip',true]]},
- access:{title:'Audio <strong>description</strong> today?',say:descriptionInvitation,hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
+ access:{title:'Would you like me to <strong>describe each painting</strong> as we go?',say:descriptionInvitation,hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
  camera:{title:'Turn on your <strong>camera</strong>?',say:'May I use your camera to recognize the painting in front of you? Or we can try a sample.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
 };
 async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next];
@@ -107,7 +107,7 @@ async function playClip(file,token) {
   });
 }
 
-async function say(text,listen=false){abortCurrent();lastSpoken=text;const token=epoch;const clips=audioMode==='recorded'?clipsFor(text):[];status('Guide speaking','speaking');$('voice-note').textContent=(clips.length?'AI voice · Ava · ':audioMode==='coral'?'Coral · ':audioMode!=='off'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
+async function say(text,listen=false){abortCurrent();lastSpoken=text;const token=epoch;const clips=audioMode==='recorded'?clipsFor(text):[];status('Guide speaking','speaking');$('voice-note').textContent=(clips.length?'Recorded voice · ':audioMode==='coral'?'Coral · ':audioMode!=='off'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
  try{
  if(clips.length){for(const file of clips){if(token!==epoch)return;await playClip(file,token);}}else if(audioMode==='coral'){
  controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),20000);let res;try{res=await fetch('/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,speed}),signal:controller.signal});}finally{clearTimeout(timer);}if(!res.ok)throw Error('Coral is unavailable. Choose Device voice in Settings to keep listening.');const blob=await res.blob();if(token!==epoch)return;audioURL=URL.createObjectURL(blob);audio=new Audio(audioURL);await new Promise((resolve,reject)=>{speechFinish=resolve;audio.onended=resolve;audio.onerror=()=>reject(Error('Audio could not play. Tap Repeat to try again.'));audio.play().catch(()=>reject(Error('Tap Repeat to allow audio playback.')));});
@@ -137,6 +137,7 @@ async function openCamera(){
   abortCurrent();
   stopCamera();
   const token=epoch;
+  setMain('<div class="presence camera-preview"><p role="status">Opening camera…</p></div>');
   status('Opening camera');
   try {
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
@@ -148,15 +149,27 @@ async function openCamera(){
     video.muted=true;
     video.className='camera-feed';
     video.setAttribute('aria-hidden','true');
-    document.body.append(video);
+    const viewfinder=document.createElement('div');
+    viewfinder.className='viewfinder';
+    viewfinder.innerHTML=orb();
+    viewfinder.prepend(video);
+    document.body.append(viewfinder);
     video.srcObject=stream;
     await video.play();
     if(stream!==videoStream)return;
-    setMain(`<div class="presence">${orb()}</div><h1 class="sr-only">Looking for a painting</h1>`);
+    setMain('<div class="presence camera-preview"><h1 class="sr-only">Live camera preview. Looking for a painting.</h1></div>');
+    if(video.readyState>=2 && video.videoWidth){
+      const label=document.createElement('span');
+      label.className='feed-feedback';
+      label.setAttribute('role','status');
+      label.textContent='✓ Video feed detected';
+      main.append(label);
+      setTimeout(()=>label.remove(),1200);
+    }
     const stop=await watchPaintings(video,workData,(id,ms)=>{
       if(stream!==videoStream || paused || document.hidden || $('settings').open || visit.mode==='quiet')return;
       visit.cameraObservation={work:id,dwellMs:Math.round(ms)};
-      if(!id || ms<1200 || phase==='speaking' || phase==='thinking' || !$('heard').hidden)return;
+      if(!id || ms<1200 || (screen!=='camera' && phase==='speaking') || phase==='thinking' || !$('heard').hidden)return;
       if(screen==='camera' || (screen==='visit' && id!==visit.work))enterWork(id,true);
     });
     if(stream!==videoStream){stop();return;}
@@ -175,15 +188,15 @@ async function enterWork(id,detected=false){
   const w=workData[id];
   const intro=detected ? (first?'Welcome to Gallery 2700. The first painting in front of you is ':'In front of you now is ') : (first?'Welcome to Gallery 2700. Our first sample is ':'Our next sample is ');
   const title=w.title+' by '+w.artist+'.';
-  const detail=id==='222214' ? (visit.profile.description?'A broad river fills the foreground. A bridge crosses the middle, almost lost in blue fog. A small orange sun hangs above it to the left.':({
+  const detail=id==='222214' ? (visit.profile.description?'A river and a long bridge are barely visible through blue-gray fog. The bridge crosses the middle of the picture. A small pink sun glows high on the left, and a streak of pink light lies on the water below.':({
  '8-12':'I spy a little bridge peeking out. Where do you think the rest is hiding?',
  '13-17':'Try following the bridge from the right. Where does its outline fade?',
  college:'Which catches your eye first, the bridge or the sun?',
  '18+':'Take a moment with the river. What caught your eye first?',
  older:'The river fills the lower part of the painting. The bridge crosses the middle. Would you like to start there?'
 
-  }[visit.profile.age]||'Where does the bridge start to disappear?')) : (visit.profile.description?'People stand and rest along a grassy bank beside the water.':'What catches your attention along the bank?');
-  await guide(intro+title+(visit.lookFirst?' Take your time.': ' '+detail));
+  }[visit.profile.age]||'Where does the bridge start to disappear?')) : (visit.profile.description?'Several men gather around a pool among trees. On the left, a man leans against a tree. At the bottom, a swimmer faces away with his arms raised. On the right, a man on the bank holds the hand of another who is climbing out.':'What catches your attention along the bank?');
+  await guide(intro+title+(visit.lookFirst && !visit.profile.description?' Take your time.': ' '+detail));
 }
 async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text||screen==='ended')return;abortCurrent();$('heard').hidden=true;main.querySelector('#notice')?.remove();$('pause').textContent='Pause';paused=false;const t=text.toLowerCase();
  if(/^(end( the)? visit|end conversation|finish|goodbye|stop everything)[.! ]*$/.test(t))return endVisit();

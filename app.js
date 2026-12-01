@@ -37,13 +37,32 @@ function orb() {
     </g>
   </svg>`;
 }
+let cueAudio;
+function listeningCue() {
+  if (cueAudio?.state !== 'running') return;
+  const tone = cueAudio.createOscillator();
+  const gain = cueAudio.createGain();
+  const now = cueAudio.currentTime;
+  tone.frequency.value = 640;
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.075, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+  tone.connect(gain).connect(cueAudio.destination);
+  tone.start(now);
+  tone.stop(now + 0.13);
+}
 function showWelcome() {
   screen='welcome';
   controls.hidden=true;
   $('quick-talk').hidden=true;
   const strip=[orb(), ...Object.keys(toolMarks).map(mark)].join('');
   setMain(`<section id="home"><h1 class="hero">Art<br>Side</h1><div class="art-strip" aria-hidden="true"><div class="strip-track"><div>${strip}</div><div>${strip}</div></div></div><button id="begin" class="primary">Let’s begin</button></section>`);
-  $('begin').onclick=()=>{controls.hidden=false;$('quick-talk').hidden=false;go('name');};
+  $('begin').onclick=()=>{
+    if (window.AudioContext) {
+      cueAudio ??= new AudioContext();
+      cueAudio.resume().catch(()=>{});
+    }
+    controls.hidden=false;$('quick-talk').hidden=false;go('name');};
 }
 const descriptionInvitation = 'I can guide you by voice and describe what’s in each artwork, so you can explore without looking at the screen. Would you like that today?';
 const onboarding={
@@ -91,16 +110,21 @@ async function say(text,listen=false){abortCurrent();lastSpoken=text;const token
  if(clips.length){for(const file of clips){if(token!==epoch)return;await playClip(file,token);}}else if(audioMode==='coral'){
  controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),20000);let res;try{res=await fetch('/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,speed}),signal:controller.signal});}finally{clearTimeout(timer);}if(!res.ok)throw Error('Coral is unavailable. Choose Device voice in Settings to keep listening.');const blob=await res.blob();if(token!==epoch)return;audioURL=URL.createObjectURL(blob);audio=new Audio(audioURL);await new Promise((resolve,reject)=>{speechFinish=resolve;audio.onended=resolve;audio.onerror=()=>reject(Error('Audio could not play. Tap Repeat to try again.'));audio.play().catch(()=>reject(Error('Tap Repeat to allow audio playback.')));});
  }else if(audioMode!=='off'&&'speechSynthesis'in window){for(const part of text.match(/[^.!?]+[.!?]*\s*/g)||[text]){if(token!==epoch)return;await new Promise((resolve,reject)=>{const u=new SpeechSynthesisUtterance(part);const voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));u.voice=voices.find(v=>/Tessa|Samantha|Natural|Premium|Enhanced/i.test(v.name))||voices[0]||null;u.lang=u.voice?.lang||'en-US';u.rate=speed;let settled=false;const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timer);speechFinish=null;error?reject(error):resolve();};const timer=setTimeout(()=>{speechSynthesis.cancel();finish(Error('Voice playback stopped. Tap Repeat to retry.'));},Math.max(12000,part.length*160));speechFinish=()=>finish();u.onend=()=>finish();u.onerror=e=>finish(e.error==='canceled'||e.error==='interrupted'?null:Error('Voice unavailable. Tap Repeat to retry.'));speechSynthesis.speak(u);});}}
- if(token!==epoch)return;status(paused?'Paused':visit.mode==='quiet'?'Quiet looking · speak whenever you like':'Ready when you are');
+ if(token!==epoch)return;
+ if(listen && !paused && visit.mode!=='quiet' && audioMode!=='off' && !document.hidden && !$('settings').open && document.activeElement!==$('opening-answer') && !$('opening-answer').value.trim()){
+   voiceInput.start();
+   return;
+ }
+ status(paused?'Paused':visit.mode==='quiet'?'Quiet looking · speak whenever you like':'Ready when you are');
  }catch(e){if(token!==epoch)return;status('Voice unavailable');note(e.message||'Voice unavailable. Tap Repeat to retry.');}}
 const voiceInput=new VoiceInput(SR,{
- start(){status(visit.mode==='quiet'?'Quiet looking · listening if you need me':'Listening…','listening');},
+ start(){listeningCue();status(visit.mode==='quiet'?'Quiet looking · listening if you need me':'Listening…','listening');},
  text(text){$('heard').hidden=false;$('heard').textContent='You: '+text;},
  final(text){$('heard').hidden=true;receive(text);},
- empty(){status('Ready');$('heard').hidden=true;},
+ empty(){status('Tap the microphone to try again');$('heard').hidden=true;},
  error(error){
    $('heard').hidden=true;
-   if(error==='no-speech'){status('Ready');return;}
+   if(error==='no-speech'){status('Tap the microphone to try again');return;}
    const blocked=['not-allowed','service-not-allowed','unsupported'].includes(error);
    status(error==='unsupported'?'Open in a voice-enabled browser':blocked?'Microphone blocked':'Try the mic again');
 
@@ -151,6 +175,13 @@ let settingsAction=null;
 function openSettings(){document.querySelector('#settings .utility').hidden=controls.hidden;settingsWasPaused=paused;abortCurrent();paused=true;syncSettings();$('settings').showModal();status('Settings');}
 $('settings-open').onclick=openSettings;$('settings-close').onclick=()=>{$('settings').close();};$('settings').onclose=()=>{paused=settingsWasPaused;status(paused?'Paused':'Ready when you are');if(screen==='visit')renderLog();if(settingsAction){const action=settingsAction;settingsAction=null;action();}};
 for(const key of ['age','knowledge','depth'])$(key).onchange=e=>{visit.profile[key]=e.target.value;};$('description').onchange=e=>visit.profile.description=e.target.value==='true';$('speed').oninput=e=>{speed=Number(e.target.value);$('speed-value').value=speed.toFixed(2)+'×';};$('audio-mode').onchange=e=>{audioMode=e.target.value;};$('reply-mode').onchange=e=>{replyMode=e.target.value;if(screen==='visit'){const copy=$('guide-copy').textContent;renderVisit();$('guide-copy').textContent=copy;}};$('text-size').onchange=e=>document.body.dataset.large=String(e.target.value==='larger');$('clear-memory').onclick=()=>{$('settings').close();endVisit();};
+$('opening-answer').onfocus = () => {
+  if (voiceInput.session) {
+    voiceInput.cancel();
+    $('heard').hidden=true;
+    status('Type your answer');
+  }
+};
 $('short-answer').onsubmit = event => {
   event.preventDefault();
   const input = $('opening-answer');

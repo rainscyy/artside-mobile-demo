@@ -1,7 +1,7 @@
 import {watchPaintings} from './camera.mjs?v=gallery8';
-import {recordings} from './recordings.mjs?v=mic14';
+import {recordings} from './recordings.mjs?v=describe15';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=gallery8';
-import {VisitMicrophone} from './local-voice.mjs?v=mic14';
+import {VisitMicrophone} from './local-voice.mjs?v=describe15';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const workData={'222214':{artist:'Claude Monet',title:'Charing Cross Bridge: Fog on the Thames',date:'1903',image:'monet.jpg'},'230640':{artist:'Frédéric Bazille',title:'Summer Scene (Bathers)',date:'1869–1870',image:'bazille.jpg'}};
@@ -68,7 +68,8 @@ function showWelcome() {
     controls.hidden=false;$('quick-talk').hidden=false;go('name');
   };
 }
-const descriptionInvitation = 'Would you like me to describe what each painting looks like, including who or what is in it and where things are?';
+const descriptionInvitation = 'Would you like me to describe what each painting looks like? Say yes or no.';
+const descriptionRetry = 'For a description of each painting, say yes. To continue without it, say no.';
 const onboarding={
  name:{title:'What’s your <strong>name</strong>?',say:'Hi there. What should I call you?',hint:'A first name is enough. You can skip this.',choices:[['Skip','skip',true]]},
  age:{title:'How <strong>old</strong> are you?',say:'How old are you?',choices:[...visitors,['Prefer not to say','skip',true]]},
@@ -183,14 +184,17 @@ function recoverVoice(error){
   }
   if(++recognitionRetries>2)return say('I still cannot hear you. Please check microphone and speech recognition access for this site.');
   if(error==='no-audio-frames'||error==='silent-input')return say('Your microphone is not sending sound. I will listen again.',true);
+  if(screen==='access')return say(descriptionRetry,true);
   say(screen==='age'?'I didn’t catch your age. Please say your age again.':'I didn’t catch that. Please say it again.',true);
 }
 const voiceInput=new VisitMicrophone({
+ grammar(){return screen==='access' && lastSpoken===descriptionRetry ? JSON.stringify(['yes','yes please','yeah','yep','sure','okay','no','no thanks','no thank you','skip','end visit','[unk]']) : undefined;},
  loading(){if($('begin'))$('begin').textContent='Loading English voice recognition (first visit: 40 MB)…';},
  starting(){traceVoice('recognizer started');status('Starting microphone…','listening');},
  start(){traceVoice('audio started');status(visit.mode==='quiet'?'Quiet looking · listening if you need me':'Listening…','listening');},
  text(text){traceVoice('result received');$('heard').hidden=false;$('heard').textContent='You: '+text;},
  review(text){
+   if(screen==='access')return say(descriptionRetry,true);
    $('heard').hidden=true;
    if(pendingTranscript)return acceptTranscript(text);
    pendingTranscript=text;
@@ -225,11 +229,12 @@ function showCameraActions(){
   }
   main.append(actions);
 }
-async function openCamera(){
+async function openCamera(announce=false){
   abortCurrent();
   stopCamera();
-  const token=epoch;
   setMain('<div class="presence camera-preview"><p role="status">Opening camera…</p></div>');
+  if(announce)void say('May I use the camera to recognize the painting?',false);
+  const token=epoch;
   status('Opening camera');
   try {
     const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
@@ -274,7 +279,7 @@ async function openCamera(){
       const message=error.name==='NotAllowedError'?'Camera access was blocked. Allow camera access for this site in your browser settings, then try again.':'The camera could not start. Try again or choose a sample.';
       setMain('<section><h1>Camera unavailable</h1><p role="alert">'+message+'</p></section>');
       showCameraActions();
-      status('Camera unavailable');
+      await say('The camera is unavailable. Say Monet or Bazille to explore a sample painting.',true);
     }
   }
 }
@@ -302,11 +307,14 @@ async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text
  if(screen==='visit' && /^(restart|open|start|turn on) (the |my )?camera[.! ]*$/.test(t)){screen='camera';return openCamera();}
  if(screen==='access'){
    const independent=/on my own|by myself|myself|my own eyes|just (?:want to )?look|look first|自己看/.test(t);
-   const decline=independent || /\b(no|nope|skip|later|only when|not now|rather not|without|don.t need|don.t want)\b/.test(t);
-   if(!decline && !/\b(yes|yeah|sure|please|describe|helpful|love that|sounds good|would help)\b/.test(t))return say('Would you like me to describe the scene, or give you time to look on your own?',true);
+   const decline=independent || /\b(no|nope|nah|skip|later|only when|only if|not now|not really|rather not|without|don.t need|don.t want|don.t describe)\b/.test(t);
+   if(/\b(not sure|maybe|undecided)\b/.test(t))return say(descriptionRetry,true);
+   if(!decline && !/\b(yes|yeah|yep|yup|okay|ok|sure|please|describe|descriptions?|helpful|love that|sounds good|would help)\b/.test(t))return say(descriptionRetry,true);
    visit.profile.description=!decline;
    visit.lookFirst=independent;
-   return go('camera');
+   screen='camera';
+   syncSettings();
+   return openCamera(true);
  }
  if(/^(pause|stop|be quiet)|\b(quiet|just look|look for a minute)\b/.test(t)){visit.mode='quiet';remember(visit,'user',text);if(screen==='visit')return guide('Of course. I’ll be here when you’re ready.',{action:'wait'});return say('Of course. Tap Speak when you’re ready.',false);}
  if(screen==='name'){visit.profile.name=/^skip/i.test(t)?'':text.replace(/^(my name is|i am|i'm|call me)\s+/i,'').slice(0,40);return go('age');}

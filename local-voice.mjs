@@ -47,7 +47,7 @@ export class VisitMicrophone {
   start(){
     this.cancel();
     if(!this.model || this.stream.getAudioTracks()[0].readyState!=='live'){this.hooks.error('audio-capture');return;}
-    const decoder=new this.model.KaldiRecognizer(this.context.sampleRate);
+    const decoder=new this.model.KaldiRecognizer(this.context.sampleRate,this.hooks.grammar?.());
     decoder.setWords(true);
     const turn={decoder,text:'',frames:0,peak:0};
     this.session=turn;

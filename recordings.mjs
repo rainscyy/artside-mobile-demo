@@ -88,5 +88,9 @@ export const recordings = {
   "May I use your camera to recognize the painting in front of you? Or we can try a sample.": "camera-permission.mp3",
   "I didn’t catch your age. Please say your age again.": "age-retry.mp3",
   "I didn’t catch that. Please say it again.": "voice-retry.mp3",
-  "Your microphone is not sending sound. I will listen again.": "input-silent.mp3"
+  "Your microphone is not sending sound. I will listen again.": "input-silent.mp3",
+  "Would you like me to describe what each painting looks like? Say yes or no.": "description-question.mp3",
+  "For a description of each painting, say yes. To continue without it, say no.": "description-yes-no.mp3",
+  "May I use the camera to recognize the painting?": "camera-opening.mp3",
+  "The camera is unavailable. Say Monet or Bazille to explore a sample painting.": "camera-sample-fallback.mp3"
 };

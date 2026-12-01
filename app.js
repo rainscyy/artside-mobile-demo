@@ -47,13 +47,16 @@ function showWelcome() {
 }
 const descriptionInvitation = 'I can guide you by voice and describe what’s in each artwork, so you can explore without looking at the screen. Would you like that today?';
 const onboarding={
- name:{title:'What’s your name?',say:'Hi there. What should I call you?',hint:'A first name is enough. You can skip this.',choices:[['Skip','skip',true]]},
- age:{title:'How old are you?',say:'How old are you? You can tell me your age, or just say something like “I’m in high school.” Whatever feels right.',choices:[...visitors,['Prefer not to say','skip',true]]},
- knowledge:{title:'Is art new to you?',say:'How about art? Is it pretty new to you, or do you already know your way around a painting?',hint:'There’s nothing you need to know in advance.',choices:[['I’m new to this','new'],['I know a little','some'],['I’m familiar with art','familiar'],['Skip','skip',true]]},
- access:{title:'Audio description today?',say:descriptionInvitation,hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
- camera:{title:'Let’s meet an artwork.',say:'Ready to explore? Say Monet or Bazille to choose a painting. Or say camera for a preview.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
+ name:{title:'What’s your <strong>name</strong>?',say:'Hi there. What should I call you?',hint:'A first name is enough. You can skip this.',choices:[['Skip','skip',true]]},
+ age:{title:'How <strong>old</strong> are you?',say:'How old are you? You can tell me your age, or just say something like “I’m in high school.” Whatever feels right.',choices:[...visitors,['Prefer not to say','skip',true]]},
+ knowledge:{title:'Is <strong>art</strong> new to you?',say:'How about art? Is it pretty new to you, or do you already know your way around a painting?',hint:'There’s nothing you need to know in advance.',choices:[['I’m new to this','new'],['I know a little','some'],['I’m familiar with art','familiar'],['Skip','skip',true]]},
+ access:{title:'Audio <strong>description</strong> today?',say:descriptionInvitation,hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
+ camera:{title:'Let’s meet an <strong>artwork</strong>.',say:'Ready to explore? Say Monet or Bazille to choose a painting. Or say camera for a preview.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
 };
-async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next],stage={name:'pencil',age:'board',knowledge:'palette',access:'lens',camera:'lens'}[next];setMain(`<div class="stage-symbols">${orb()}<span>${mark(stage)}</span></div>${next==='age'&&visit.profile.name?`<p class="greeting">Hello, ${esc(visit.profile.name)}!</p>`:''}<h1>${s.title}</h1>`);syncSettings();await say(s.say,true);}
+async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next];
+ setMain(`<section class="opening-question">${orb()}${next==='age'&&visit.profile.name?`<p class="greeting">Hello, ${esc(visit.profile.name)}!</p>`:''}<h1>${s.title}</h1></section>`);
+ $('short-answer').reset();
+ syncSettings();await say(s.say,true);}
 function renderVisit(){const w=workData[visit.work];setMain(`<div class="work-strip"><img src="assets/${w.image}" alt="${esc(w.title)}"><div><p>${esc(w.title)}</p><span>${w.artist} · ${w.date}</span></div></div>${orb()}<h1 class="sr-only">Conversation with your guide</h1><p id="guide-copy" class="guide-copy">What catches your attention?</p><a class="source" href="https://harvardartmuseums.org/collections/object/${visit.work}" target="_blank" rel="noopener">Museum record ↗</a><div id="transition"></div><details class="conversation-log" open><summary>Read our conversation</summary><div id="log"></div></details>${location.search.includes('debug=1')?'<details><summary>Developer · visit memory</summary><pre id="debug"></pre></details>':''}`);controls.after(main.querySelector('.conversation-log'));renderLog();}
 function renderLog(){if($('log'))$('log').innerHTML=visit.turns.map(t=>`<div class="chat-row ${t.role}">${t.role==='user'?'<img src="assets/visitor.png" alt="">':orb()}<p><b>${t.role==='user'?'YOU':'ARTSIDE'}</b>${esc(t.content)}</p></div>`).join('');if($('debug'))$('debug').textContent=JSON.stringify({...contextFor(visit),decisions:visit.decisions},null,2);}
 async function guide(text,{listen=true,action='orientation',source='prepared'}={}){if(screen==='visit'){remember(visit,'assistant',text);visit.decisions.push({action,source,policy:'handwritten-baseline-not-RL'});visit.decisions=visit.decisions.slice(-20);$('guide-copy').textContent=text;renderLog();}await say(text,listen);}
@@ -148,6 +151,15 @@ let settingsAction=null;
 function openSettings(){document.querySelector('#settings .utility').hidden=controls.hidden;settingsWasPaused=paused;abortCurrent();paused=true;syncSettings();$('settings').showModal();status('Settings');}
 $('settings-open').onclick=openSettings;$('settings-close').onclick=()=>{$('settings').close();};$('settings').onclose=()=>{paused=settingsWasPaused;status(paused?'Paused':'Ready when you are');if(screen==='visit')renderLog();if(settingsAction){const action=settingsAction;settingsAction=null;action();}};
 for(const key of ['age','knowledge','depth'])$(key).onchange=e=>{visit.profile[key]=e.target.value;};$('description').onchange=e=>visit.profile.description=e.target.value==='true';$('speed').oninput=e=>{speed=Number(e.target.value);$('speed-value').value=speed.toFixed(2)+'×';};$('audio-mode').onchange=e=>{audioMode=e.target.value;};$('reply-mode').onchange=e=>{replyMode=e.target.value;if(screen==='visit'){const copy=$('guide-copy').textContent;renderVisit();$('guide-copy').textContent=copy;}};$('text-size').onchange=e=>document.body.dataset.large=String(e.target.value==='larger');$('clear-memory').onclick=()=>{$('settings').close();endVisit();};
+$('short-answer').onsubmit = event => {
+  event.preventDefault();
+  const input = $('opening-answer');
+  const answer = input.value.trim();
+  if (!onboarding[screen] || !answer) return;
+  input.blur();
+  input.value = '';
+  receive(answer);
+};
 $('quick-talk').onclick=listenNow;$('talk').onclick=listenNow;$('repeat').onclick=()=>say(lastSpoken,true);$('pause').onclick=()=>{abortCurrent();paused=!paused;$('pause').textContent=paused?'Resume':'Pause';status(paused?'Paused · microphone off':'Ready when you are');};$('end').onclick=endVisit;
 for(const id of ['repeat','pause','end']){
   const button=$(id), action=button.onclick;

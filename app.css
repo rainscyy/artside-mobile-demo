@@ -80,7 +80,7 @@ main:has(.opening-question) { display:flex; flex-direction:column; justify-conte
 .app:has(.opening-question) #talk { width:64px; min-height:64px; padding:0; border-radius:50%; justify-content:center }
 .app:has(.opening-question) #talk svg { width:28px; height:28px }
 .app:has(.opening-question) #talk span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
-.app:has(.opening-question) #short-answer { display:flex; align-items:center; width:min(100%,17rem); border-bottom:1px solid #888 }
+.app:has(.opening-question) #short-answer, #short-answer.review-answer { display:flex; align-items:center; width:min(100%,17rem); border-bottom:1px solid #888 }
 #short-answer input { min-width:0; flex:1; background:transparent; border:0; color:white; font-size:18px; padding:10px 2px }
 #short-answer input::placeholder { color:#aaa }
 #short-answer button { background:transparent; border:0; color:#ffffaa; font-size:24px; min-width:44px }
@@ -117,4 +117,36 @@ body:has(.camera-preview) .viewfinder > .petal-guide {
   position:fixed; top:25svh; left:50%; transform:translateX(-50%);
   z-index:2; pointer-events:none; white-space:nowrap;
   color:#ffffa3; background:#101010df; padding:.45em .8em; border-radius:2em;
+}
+
+.app { min-height:100dvh; padding-inline:clamp(14px,5vw,24px) }
+.opening-question { padding-block:clamp(4px,1.5dvh,16px) }
+.opening-question .petal-guide { width:clamp(32px,7dvh,64px); margin-bottom:clamp(4px,1.5dvh,20px) }
+.opening-question h1 { max-width:18ch; font-size:calc(clamp(26px,min(8.5vw,5.7dvh),50px)*var(--scale)); margin-block:clamp(4px,1dvh,14px) }
+.presence { min-height:0 }
+footer { margin-top:clamp(4px,1.5dvh,24px); padding-top:clamp(4px,1.5dvh,18px) }
+@media(max-height:720px){
+  .app { padding-block:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-bottom)) }
+  header { margin-bottom:4px; padding-bottom:0 }
+  #home { min-height:65dvh; gap:10px }
+  .choices { gap:5px; margin-block:6px }
+  .choices button { padding-block:6px; min-height:44px }
+  .app:has(.opening-question) #controls { gap:3px }
+}
+@media(orientation:landscape) and (max-height:500px){
+  .app { max-width:900px }
+  main:has(.opening-question):has(.choices) { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:20px }
+  #home { flex-direction:row; align-items:center; min-height:48dvh }
+  #home .art-strip { min-width:0; flex:1; margin:0 }
+  #home .hero { font-size:clamp(46px,14dvh,80px) }
+}
+@media(max-height:620px){
+  .app:has(.opening-question) #talk { width:48px; height:48px; min-height:48px }
+  .opening-question .petal-guide { width:30px; margin:0 }
+  .opening-question { padding:2px 0 }
+  .app:has(.opening-question) #controls p { margin-block:2px }
+}
+@media(orientation:landscape) and (max-height:500px){
+  .app:has(.opening-question) #controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px }
+  .app:has(.opening-question) #controls .status { margin:0 }
 }

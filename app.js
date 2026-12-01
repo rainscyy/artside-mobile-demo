@@ -34,11 +34,12 @@ function showWelcome() {
   setMain(`<section id="home"><h1 class="hero">Art<br>Side</h1><div class="art-strip" aria-hidden="true"><div class="strip-track"><div>${strip}</div><div>${strip}</div></div></div><button id="begin" class="primary">Let’s begin</button></section>`);
   $('begin').onclick=()=>{controls.hidden=false;$('quick-talk').hidden=false;go('name');};
 }
+const descriptionInvitation = 'I can guide you by voice and describe what’s in each artwork, so you can explore without looking at the screen. Would you like that today?';
 const onboarding={
  name:{title:'Hello! What is your name?',say:'Hello. I’m ArtSide, your museum companion. What should I call you? You can also say skip.',hint:'A first name is enough. You can skip this.',choices:[['Skip for now','skip',true]]},
  age:{title:'How old are you? Is art new to you?',say:'How old are you, and how familiar are you with art? You can tell me both together, choose a visitor group, or say skip.',choices:[...visitors,['Prefer not to say','skip',true]]},
  knowledge:{title:'Is art new to you?',say:'Are you new to art, do you know a little, or are you already familiar with it?',hint:'There’s nothing you need to know in advance.',choices:[['I’m new to this','new'],['I know a little','some'],['I’m familiar with art','familiar'],['Skip','skip',true]]},
- access:{title:'Would you like a description?',say:'Would you like me to describe the whole scene before we explore its details? Say yes, no, or skip.',hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
+ access:{title:descriptionInvitation,say:descriptionInvitation,hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
  camera:{title:'Let’s meet an artwork.',say:'You can open your camera to preview what it sees, or choose a sample artwork. Automatic artwork recognition is not connected in this preview. Say camera, Monet, or Bazille.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
 };
 async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next],stage={name:'pencil',age:'board',knowledge:'palette',access:'lens',camera:'lens'}[next];setMain(`<div class="stage-symbols">${orb()}<span>${mark(stage)}</span></div>${next==='age'&&visit.profile.name?`<p class="greeting">Hello, ${esc(visit.profile.name)}!</p>`:''}<h1>${s.title}</h1>${choices(s.choices)}`);bindChoices();syncSettings();await say(s.say,true);}
@@ -67,7 +68,7 @@ async function enterWork(id){stopCamera();visit.work=id;visit.pendingWork=null;v
  college:'Which catches your eye first, the bridge or the sun?',
  '18+':'Take a moment with the river. What caught your eye first?',
  older:'The river fills the lower part of the painting. The bridge crosses the middle. Would you like to start there?'
- }[visit.profile.age]||'Look where the bridge meets the fog. What happens to its outline?')):'Here is our sample of Bazille’s Summer Scene, Bathers. Figures gather in a sunlit landscape. Compared with Monet’s fog, what feels different about the way you can see the people?';await guide(text);}
+ }[visit.profile.age]||'Look where the bridge meets the fog. What happens to its outline?')):visit.profile.description?'Here is Bazille’s Summer Scene, Bathers. People gather beside the water in a sunny green landscape. Some stand while others rest.': 'Here is our sample of Bazille’s Summer Scene, Bathers. Figures gather in a sunlit landscape. Compared with Monet’s fog, what feels different about the way you can see the people?';await guide(text);}
 async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text||screen==='ended')return;abortCurrent();$('heard').hidden=true;main.querySelector('#notice')?.remove();$('pause').textContent='Pause';paused=false;const t=text.toLowerCase();
  if(/^(end( the)? visit|end conversation|finish|goodbye|stop everything)[.! ]*$/.test(t))return endVisit();
  if(/^(repeat|say that again|repeat that)[.! ]*$/.test(t))return say(lastSpoken,true);
@@ -88,7 +89,7 @@ async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text
    if(!knowledge&&!/skip/.test(t))return say('Would you say new to art, a little familiar, or very familiar?',true);
    visit.profile.knowledge=knowledge||'new';return go('access');
  }
- if(screen==='access'){if(!/yes|no|skip|please|only/.test(t))return say('Would you like an overall description first? Say yes, no, or skip.',true);visit.profile.description=/yes|please/.test(t)&&!/no|only/.test(t);return go('camera');}
+ if(screen==='access'){if(!/yes|no|skip|please|only/.test(t))return say(descriptionInvitation+' Say yes, no, or skip.',true);visit.profile.description=/yes|please/.test(t)&&!/no|only/.test(t);return go('camera');}
  if(screen==='camera'){if(/camera/.test(t))return openCamera();if(/monet|skip/.test(t))return enterWork('222214');if(/bazille|bathers/.test(t))return enterWork('230640');return say('Say camera, Monet, or Bazille. You can also tap a choice.',true);}
  if(screen!=='visit')return;
  remember(visit,'user',text);visit.mode='active';renderLog();

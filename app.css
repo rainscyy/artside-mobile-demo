@@ -84,3 +84,12 @@ main:has(.opening-question) { display:flex; flex-direction:column; justify-conte
 #short-answer input { min-width:0; flex:1; background:transparent; border:0; color:white; font-size:18px; padding:10px 2px }
 #short-answer input::placeholder { color:#aaa }
 #short-answer button { background:transparent; border:0; color:#ffffaa; font-size:24px; min-width:44px }
+.presence { display:grid; place-items:center; flex:1; min-height:45svh }
+.presence .petal-guide { width:clamp(100px,31vw,160px); height:auto }
+main:has(.presence) { display:flex; flex-direction:column }
+.camera-feed { position:fixed; width:2px; height:2px; opacity:0; pointer-events:none }
+.app:has(.presence) header { border:0; justify-content:flex-end }
+.app:has(.presence) .brand,.app:has(.presence) #quick-talk { display:none }
+.app:has(.presence) #talk { width:64px; height:64px; margin-inline:auto; border-radius:50%; padding:0 }
+.app:has(.presence) #talk span { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+.app:has(.presence) #controls { border:0; text-align:center }

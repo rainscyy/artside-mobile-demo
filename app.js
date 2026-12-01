@@ -1,3 +1,4 @@
+import {watchPaintings} from './camera.mjs';
 import {recordings} from './recordings.mjs';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs';
 import {VoiceInput} from './voice.mjs';
@@ -9,7 +10,8 @@ let speed=1.15,audioMode='recorded',replyMode='preview';
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function status(label,p='ready'){phase=p;document.body.dataset.phase=p;const mic=$('quick-talk');mic.title=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt guide and speak':'Start microphone';mic.setAttribute('aria-label',mic.title);$('status').textContent=label;$('talk').querySelector('span').textContent=p==='listening'?'Finish speaking':p==='speaking'||p==='thinking'?'Interrupt & speak':'Tap to speak';}
 function abortCurrent(){epoch++;controller?.abort();controller=null;voiceInput.cancel();speechFinish?.();speechFinish=null;window.speechSynthesis?.cancel();if(audio){audio.pause();audio=null;}if(audioURL){URL.revokeObjectURL(audioURL);audioURL=null;}}
-function stopCamera(){videoStream?.getTracks().forEach(t=>t.stop());videoStream=null;}
+let stopWatching, cameraVideo;
+function stopCamera(){stopWatching?.();stopWatching=null;cameraVideo?.remove();cameraVideo=null;videoStream?.getTracks().forEach(t=>t.stop());videoStream=null;}
 function note(text){let n=$('notice');if(!n){n=document.createElement('p');n.id='notice';n.className='error';n.setAttribute('role','alert');main.append(n);}n.textContent=text;}
 function setMain(html){document.body.dataset.screen=screen;document.querySelector('.app > .conversation-log')?.remove();main.innerHTML=html;main.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
 const toolMarks = {
@@ -70,13 +72,13 @@ const onboarding={
  age:{title:'How <strong>old</strong> are you?',say:'How old are you? You can tell me your age, or just say something like “I’m in high school.” Whatever feels right.',choices:[...visitors,['Prefer not to say','skip',true]]},
  knowledge:{title:'Is <strong>art</strong> new to you?',say:'How about art? Is it pretty new to you, or do you already know your way around a painting?',hint:'There’s nothing you need to know in advance.',choices:[['I’m new to this','new'],['I know a little','some'],['I’m familiar with art','familiar'],['Skip','skip',true]]},
  access:{title:'Audio <strong>description</strong> today?',say:descriptionInvitation,hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
- camera:{title:'Let’s meet an <strong>artwork</strong>.',say:'Ready to explore? Say Monet or Bazille to choose a painting. Or say camera for a preview.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
+ camera:{title:'Turn on your <strong>camera</strong>?',say:'May I use your camera to recognize the painting in front of you? Or we can try a sample.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
 };
 async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next];
  setMain(`<section class="opening-question">${orb()}${next==='age'&&visit.profile.name?`<p class="greeting">Hello, ${esc(visit.profile.name)}!</p>`:''}<h1>${s.title}</h1></section>`);
  $('short-answer').reset();
  syncSettings();await say(s.say,true);}
-function renderVisit(){const w=workData[visit.work];setMain(`<div class="work-strip"><img src="assets/${w.image}" alt="${esc(w.title)}"><div><p>${esc(w.title)}</p><span>${w.artist} · ${w.date}</span></div></div>${orb()}<h1 class="sr-only">Conversation with your guide</h1><p id="guide-copy" class="guide-copy">What catches your attention?</p><a class="source" href="https://harvardartmuseums.org/collections/object/${visit.work}" target="_blank" rel="noopener">Museum record ↗</a><div id="transition"></div><details class="conversation-log" open><summary>Read our conversation</summary><div id="log"></div></details>${location.search.includes('debug=1')?'<details><summary>Developer · visit memory</summary><pre id="debug"></pre></details>':''}`);controls.after(main.querySelector('.conversation-log'));renderLog();}
+function renderVisit(){setMain(`<div class="presence">${orb()}</div><h1 class="sr-only">Conversation with your guide</h1><p id="guide-copy" class="sr-only"></p><div id="transition"></div><details class="conversation-log"><summary>Read our conversation</summary><div id="log"></div></details>${location.search.includes('debug=1')?'<details><summary>Developer · visit memory</summary><pre id="debug"></pre></details>':''}`);controls.after(main.querySelector('.conversation-log'));renderLog();}
 function renderLog(){if($('log'))$('log').innerHTML=visit.turns.map(t=>`<div class="chat-row ${t.role}">${t.role==='user'?'<img src="assets/visitor.png" alt="">':orb()}<p><b>${t.role==='user'?'YOU':'ARTSIDE'}</b>${esc(t.content)}</p></div>`).join('');if($('debug'))$('debug').textContent=JSON.stringify({...contextFor(visit),decisions:visit.decisions},null,2);}
 async function guide(text,{listen=true,action='orientation',source='prepared'}={}){if(screen==='visit'){remember(visit,'assistant',text);visit.decisions.push({action,source,policy:'handwritten-baseline-not-RL'});visit.decisions=visit.decisions.slice(-20);$('guide-copy').textContent=text;renderLog();}await say(text,listen);}
 function clipsFor(text) {
@@ -131,18 +133,71 @@ const voiceInput=new VoiceInput(SR,{
  }
 });
 function listenNow(){if(screen==='welcome'||screen==='ended')return;if(voiceInput.session){voiceInput.finish();return;}abortCurrent();paused=false;$('pause').textContent='Pause';main.querySelector('#notice')?.remove();voiceInput.start();}
-async function openCamera(){abortCurrent();const token=epoch;status('Opening camera');try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera needs HTTPS or localhost. You can still choose a sample.');const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(token!==epoch){stream.getTracks().forEach(t=>t.stop());return;}stopCamera();videoStream=stream;main.querySelector('video')?.remove();const video=document.createElement('video');video.className='camera';video.autoplay=true;video.muted=true;video.playsInline=true;video.setAttribute('aria-label','Live camera preview; artwork recognition is not connected');video.srcObject=stream;main.append(video);await video.play();status('Camera on · preview only');await say('Your camera preview is on. This preview does not identify artwork yet. Say Monet or Bazille to choose a sample.',true);}catch(e){status('Camera unavailable');note(e.message||'Camera access was not allowed. Choose a sample to continue.');await say('The camera could not open. You can still say Monet or Bazille to explore a sample.',true);}}
-async function enterWork(id){const switching=screen==='visit'&&id!==visit.work;stopCamera();visit.work=id;visit.pendingWork=null;visit.mode='active';screen='visit';renderVisit();if(switching)main.querySelector('.petal-guide')?.classList.add('walking');const text=id==='222214'?(visit.profile.description?'Welcome to Gallery 2700. We’re exploring a sample: Monet’s Charing Cross Bridge, Fog on the Thames. A wide river fills the foreground. A bridge stretches across the middle, softened by blue, green and pink tones. A small warm sun appears toward the upper left.':'Welcome to Gallery 2700. Let’s explore Monet’s Charing Cross Bridge, Fog on the Thames. '+({
+async function openCamera(){
+  abortCurrent();
+  stopCamera();
+  const token=epoch;
+  status('Opening camera');
+  try {
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    if(token!==epoch){stream.getTracks().forEach(track=>track.stop());return;}
+    videoStream=stream;
+    const video=document.createElement('video');
+    cameraVideo=video;
+    video.playsInline=true;
+    video.muted=true;
+    video.className='camera-feed';
+    video.setAttribute('aria-hidden','true');
+    document.body.append(video);
+    video.srcObject=stream;
+    await video.play();
+    if(stream!==videoStream)return;
+    setMain(`<div class="presence">${orb()}</div><h1 class="sr-only">Looking for a painting</h1>`);
+    const stop=await watchPaintings(video,workData,(id,ms)=>{
+      if(stream!==videoStream || paused || document.hidden || $('settings').open || visit.mode==='quiet')return;
+      visit.cameraObservation={work:id,dwellMs:Math.round(ms)};
+      if(!id || ms<1200 || phase==='speaking' || phase==='thinking' || !$('heard').hidden)return;
+      if(screen==='camera' || (screen==='visit' && id!==visit.work))enterWork(id,true);
+    });
+    if(stream!==videoStream){stop();return;}
+    stopWatching=stop;
+    await say('Your camera is on. Point it toward a painting and pause for a moment.',true);
+  } catch(error){
+    if(token!==epoch && !videoStream)return;
+    stopCamera();
+    if(screen==='camera'){setMain('<section class="opening-question"><h1>Try a <strong>sample</strong>?</h1></section>');await say('The camera could not start. Say camera to try again, or Monet or Bazille for a sample.',true);}
+  }
+}
+async function enterWork(id,detected=false){
+  const first=screen!=='visit';
+  if(!detected)stopCamera();
+  visit.work=id;visit.pendingWork=null;visit.mode='active';screen='visit';renderVisit();
+  const w=workData[id];
+  const intro=detected ? (first?'Welcome to Gallery 2700. The first painting in front of you is ':'In front of you now is ') : (first?'Welcome to Gallery 2700. Our first sample is ':'Our next sample is ');
+  const title=w.title+' by '+w.artist+'.';
+  const detail=id==='222214' ? (visit.profile.description?'A broad river fills the foreground. A bridge crosses the middle, almost lost in blue fog. A small orange sun hangs above it to the left.':({
  '8-12':'I spy a little bridge peeking out. Where do you think the rest is hiding?',
  '13-17':'Try following the bridge from the right. Where does its outline fade?',
  college:'Which catches your eye first, the bridge or the sun?',
  '18+':'Take a moment with the river. What caught your eye first?',
  older:'The river fills the lower part of the painting. The bridge crosses the middle. Would you like to start there?'
- }[visit.profile.age]||'Look where the bridge meets the fog. What happens to its outline?')):visit.profile.description?'Here is Bazille’s Summer Scene, Bathers. People gather beside the water in a sunny green landscape. Some stand while others rest.': 'Here is our sample of Bazille’s Summer Scene, Bathers. Figures gather in a sunlit landscape. Compared with Monet’s fog, what feels different about the way you can see the people?';await guide(text);}
+
+  }[visit.profile.age]||'Where does the bridge start to disappear?')) : (visit.profile.description?'People stand and rest along a grassy bank beside the water.':'What catches your attention along the bank?');
+  await guide(intro+title+(visit.lookFirst?' Take your time.': ' '+detail));
+}
 async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text||screen==='ended')return;abortCurrent();$('heard').hidden=true;main.querySelector('#notice')?.remove();$('pause').textContent='Pause';paused=false;const t=text.toLowerCase();
  if(/^(end( the)? visit|end conversation|finish|goodbye|stop everything)[.! ]*$/.test(t))return endVisit();
  if(/^(repeat|say that again|repeat that)[.! ]*$/.test(t))return say(lastSpoken,true);
  if(/^(settings|preferences|open settings)[.! ]*$/.test(t))return openSettings();
+ if(screen==='visit' && /^(restart|open|start|turn on) (the |my )?camera[.! ]*$/.test(t)){screen='camera';return openCamera();}
+ if(screen==='access'){
+   const independent=/on my own|by myself|myself|my own eyes|just (?:want to )?look|look first|自己看/.test(t);
+   const decline=independent || /\b(no|nope|skip|later|only when|not now|rather not|without|don.t need|don.t want)\b/.test(t);
+   if(!decline && !/\b(yes|yeah|sure|please|describe|helpful|love that|sounds good|would help)\b/.test(t))return say('Would you like me to describe the scene, or give you time to look on your own?',true);
+   visit.profile.description=!decline;
+   visit.lookFirst=independent;
+   return go('camera');
+ }
  if(/^(pause|stop|be quiet)|\b(quiet|just look|look for a minute)\b/.test(t)){visit.mode='quiet';remember(visit,'user',text);if(screen==='visit')return guide('Of course. I’ll be here when you’re ready.',{action:'wait'});return say('Of course. Tap Speak when you’re ready.',false);}
  if(screen==='name'){visit.profile.name=/^skip/i.test(t)?'':text.replace(/^(my name is|i am|i'm|call me)\s+/i,'').slice(0,40);return go('age');}
  if(screen==='age'){
@@ -159,8 +214,12 @@ async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text
    if(!knowledge&&!/skip/.test(t))return say('Would you say new to art, a little familiar, or very familiar?',true);
    visit.profile.knowledge=knowledge||'new';return go('access');
  }
- if(screen==='access'){if(!/yes|no|skip|please|only/.test(t))return say(descriptionInvitation+' Say yes, no, or skip.',true);visit.profile.description=/yes|please/.test(t)&&!/no|only/.test(t);return go('camera');}
- if(screen==='camera'){if(/camera/.test(t))return openCamera();if(/monet|skip/.test(t))return enterWork('222214');if(/bazille|bathers/.test(t))return enterWork('230640');return say('Say camera, Monet, or Bazille. You can also tap a choice.',true);}
+ if(screen==='camera'){
+   if(/bazille|bathers/.test(t))return enterWork('230640');
+   if(/monet|sample|skip|without|rather not|no thanks|^no\b/.test(t))return enterWork('222214');
+   if(/camera|yes|sure|okay|go ahead|turn it on/.test(t))return openCamera();
+   return say('We can use the camera, or explore a sample painting. Which would you prefer?',true);
+ }
  if(screen!=='visit')return;
  remember(visit,'user',text);visit.mode='active';renderLog();
  if(visit.pendingWork){if(/^(yes|sure|okay|ok|let.s|go ahead)/.test(t))return enterWork(visit.pendingWork);if(/^(no|stay|actually|not now)/.test(t)){visit.pendingWork=null;$('transition').replaceChildren();return guide('We can stay with this work.',{action:'wait'});}visit.pendingWork=null;$('transition').replaceChildren();}

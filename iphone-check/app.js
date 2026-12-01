@@ -1,4 +1,4 @@
-import {watchPaintings} from '../camera.mjs?v=frame16';
+import {watchPaintings} from './camera.mjs?v=paint21';
 import {recordings} from '../recordings.mjs?v=describe15';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=onboarding20';
 import {VisitMicrophone} from './local-voice.mjs?v=name19';
@@ -287,7 +287,6 @@ async function openCamera(){
   stopCamera();
   setMain('<div class="presence camera-preview"><p role="status">Opening camera…</p></div>');
 
-  showCameraActions(true);
   const token=epoch;
   status('Opening camera');
   try {
@@ -317,14 +316,25 @@ async function openCamera(){
     const resume=document.createElement('button');
     resume.className='outline';resume.textContent='Restart camera';resume.hidden=true;
     resume.onclick=()=>openCamera();preview.append(resume);
+    let scanHint='Looking for a painting…';
+    const searchStart=performance.now();
+    let offeredSample=false;
     let lastFrameTime=video.currentTime,lastAdvance=performance.now();
     function updatePreview(){
       if(stream!==videoStream)return;
       if(video.currentTime!==lastFrameTime){lastFrameTime=video.currentTime;lastAdvance=performance.now();}
       const interrupted=track.muted || track.readyState==='ended' || performance.now()-lastAdvance>3000;
+      if(screen==='camera' && !offeredSample && performance.now()-searchStart>=10000){
+        offeredSample=true;
+        showCameraActions(true);
+        if(!interrupted && !visit.cameraObservation?.work && phase!=='speaking' && !paused && !$('settings').open && $('heard').hidden){
+          say('Ready to explore? Say Monet or Bazille to choose a painting. Or say camera for a preview.',true);
+        }
+      }
       resume.hidden=!interrupted;
       viewfinder.hidden=interrupted;
-      hint.textContent=interrupted?'Camera paused. Resume camera access in your browser.':'Looking for a painting…';
+      const message=interrupted?'Camera paused. Resume camera access in your browser.':scanHint;
+      if(hint.textContent!==message)hint.textContent=message;
     }
     for(const event of ['mute','unmute','ended'])track.addEventListener(event,updatePreview);
     updatePreview();
@@ -337,14 +347,18 @@ async function openCamera(){
       viewfinder.append(label);
       setTimeout(()=>label.remove(),1200);
     }
-    let offeredSample=false;
-    const searchStart=performance.now();
-    const stop=await watchPaintings(video,workData,(id,ms)=>{
+    let lastCameraLog=-Infinity;
+    const stop=await watchPaintings(video,workData,(id,ms,scores)=>{
       if(stream!==videoStream || paused || document.hidden || $('settings').open || visit.mode==='quiet')return;
       visit.cameraObservation={work:id,dwellMs:Math.round(ms)};
-      if(!id && screen==='camera' && !offeredSample && performance.now()-searchStart>10000 && phase!=='speaking' && $('heard').hidden){
-        offeredSample=true;
-        say('Ready to explore? Say Monet or Bazille to choose a painting. Or say camera for a preview.',true);
+      if(screen==='camera' && performance.now()-lastCameraLog>=2000){
+        lastCameraLog=performance.now();
+        traceVoice('frame '+video.videoWidth+'×'+video.videoHeight+' · '+scores.map(s=>workData[s.id].artist+' '+s.score.toFixed(2)).join(' / ')+' · dwell '+Math.round(ms)+'ms');
+      }
+      if(screen==='camera'){
+        scanHint=id?'Hold still for a moment…':performance.now()-searchStart>5000
+          ?'Fit the full painting in the frame. This demo recognizes Monet’s bridge and Bazille’s bathers.'
+          :'Looking for a painting…';
       }
       if(!id || ms<1200 || (screen!=='camera' && phase==='speaking') || phase==='thinking' || (screen!=='camera' && !$('heard').hidden))return;
       if(screen==='camera' || (screen==='visit' && id!==visit.work))enterWork(id,true);

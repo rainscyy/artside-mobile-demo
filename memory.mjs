@@ -44,8 +44,8 @@ export function spokenProfile(raw) {
   const identified = groups.find(([,pattern])=>pattern.test(text));
   const age = identified?.[0] ?? (n===null||n<1||n>120 ? null : n<13?'8-12':n<18?'13-17':n<65?'18+':'older');
   let knowledge=null;
-  if (/not (?:very |that )?familiar|unfamiliar|beginner|new to|know (?:very )?little|don't know much|no experience|^new$/.test(text)) knowledge='new';
-  else if (/a (?:little|bit)|\bsome\b/.test(text)) knowledge='some';
+  if (/not (?:very |that )?familiar|unfamiliar|beginner|new to|know (?:very )?little(?! bit)|don't know much|no experience|^new$/.test(text)) knowledge='new';
+  else if (/a (?:little|bit)|\blittle bit\b|\bsome\b/.test(text)) knowledge='some';
   else if (/familiar|expert|art history|know (?:a lot|art well)|study art|studied art/.test(text)) knowledge='familiar';
   return {age,knowledge};
 }

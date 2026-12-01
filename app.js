@@ -1,7 +1,7 @@
 import {watchPaintings} from './camera.mjs?v=frame16';
 import {recordings} from './recordings.mjs?v=describe15';
-import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=gallery8';
-import {VisitMicrophone} from './local-voice.mjs?v=describe15';
+import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=onboarding20';
+import {VisitMicrophone} from './local-voice.mjs?v=name19';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const workData={'222214':{artist:'Claude Monet',title:'Charing Cross Bridge: Fog on the Thames',date:'1903',image:'monet.jpg'},'230640':{artist:'Frédéric Bazille',title:'Summer Scene (Bathers)',date:'1869–1870',image:'bazille.jpg'}};
@@ -13,7 +13,7 @@ function abortCurrent(){epoch++;controller?.abort();controller=null;voiceInput.c
 let stopWatching, cameraVideo, cameraHealthTimer;
 function stopCamera(){clearInterval(cameraHealthTimer);stopWatching?.();stopWatching=null;cameraVideo?.parentElement?.remove();cameraVideo=null;videoStream?.getTracks().forEach(t=>t.stop());videoStream=null;}
 function note(text){let n=$('notice');if(!n){n=document.createElement('p');n.id='notice';n.className='error';n.setAttribute('role','alert');main.append(n);}n.textContent=text;}
-function setMain(html){pendingTranscript='';recognitionRetries=0;$('short-answer').classList.remove('review-answer');$('opening-answer').value='';document.body.dataset.screen=screen;document.querySelector('.app > .conversation-log')?.remove();main.innerHTML=html;main.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
+function setMain(html){recognitionRetries=0;$('short-answer').classList.remove('review-answer');$('opening-answer').value='';document.body.dataset.screen=screen;document.querySelector('.app > .conversation-log')?.remove();main.innerHTML=html;main.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
 const toolMarks = {
   pencil: '<path d="M12 47 42 9l10 8-30 38-13 5z"/><path d="m36 17 10 8M12 47l10 8" stroke="black" stroke-width="3"/>',
   board: '<path d="M8 14h48v34H8z"/><path d="m17 48-5 12m35-12 5 12M32 6v8" fill="none" stroke="currentColor" stroke-width="5"/><path d="M16 38 27 25l8 8 6-7 8 12z" fill="black"/>',
@@ -45,14 +45,20 @@ function showWelcome() {
   $('quick-talk').hidden=true;
   const strip=[orb(), ...Object.keys(toolMarks).map(mark)].join('');
   setMain(`<section id="home"><h1 class="hero">Art<br>Side</h1><div class="art-strip" aria-hidden="true"><div class="strip-track"><div>${strip}</div><div>${strip}</div></div></div><button id="begin" class="primary">Let’s begin</button></section>`);
-  $('begin').onclick=async()=>{
+  const start=async(withCamera)=>{
+    main.querySelector('#notice')?.remove();
+    $('mic-only')?.remove();
     const button=$('begin');
     button.disabled=true;
-    button.textContent='Allow microphone access…';
+    button.textContent=withCamera?'Allow microphone and camera access…':'Allow microphone access…';
     try{
-      if(!await voiceInput.open())return;
+      if(!await voiceInput.open(withCamera))return;
     }catch(error){
-      note(error.name==='NotAllowedError'?'Allow microphone access for this site to use voice.':'Voice setup failed. Check your connection and try again.');
+      note(error.name==='NotAllowedError'?'Microphone or camera access was blocked. Retry or continue with microphone only.':'Voice setup failed. Check the connection and device permissions, then retry.');
+      if(withCamera){
+        const mic=document.createElement('button');mic.id='mic-only';mic.className='outline';mic.textContent='Use microphone only';
+        mic.onclick=()=>start(false);main.append(mic);
+      }
       button.disabled=false;button.textContent='Retry voice setup';
       if(!$('text-start')){
         const fallback=document.createElement('button');fallback.id='text-start';fallback.className='outline';fallback.textContent='Continue with text';
@@ -62,9 +68,14 @@ function showWelcome() {
     }
     controls.hidden=false;$('quick-talk').hidden=false;go('name');
   };
+  $('begin').onclick=()=>start(true);
 }
-const descriptionInvitation = 'Would you like me to describe what each painting looks like? Say yes or no.';
-const descriptionRetry = 'For a description of each painting, say yes. To continue without it, say no.';
+const descriptionInvitation = 'I can guide you by voice and describe what’s in each artwork, so you can explore without looking at the screen. Would you like that today?';
+let retryingDescription=false;
+function repeatDescription(){
+  retryingDescription=true;
+  return say(descriptionInvitation,true);
+}
 const onboarding={
  name:{title:'What’s your <strong>name</strong>?',say:'Hi there. What should I call you?',hint:'A first name is enough. You can skip this.',choices:[['Skip','skip',true]]},
  age:{title:'How <strong>old</strong> are you?',say:'How old are you?',choices:[...visitors,['Prefer not to say','skip',true]]},
@@ -72,7 +83,7 @@ const onboarding={
  access:{title:'Would you like me to <strong>describe each painting</strong> as we go?',say:descriptionInvitation,hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
  camera:{title:'Turn on your <strong>camera</strong>?',say:'May I use your camera to recognize the painting in front of you? Or we can try a sample.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
 };
-async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next];
+async function go(next){abortCurrent();screen=next;retryingDescription=false;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next];
  setMain(`<section class="opening-question">${orb()}${next==='age'&&visit.profile.name?`<p class="greeting">Hello, ${esc(visit.profile.name)}!</p>`:''}<h1>${s.title}</h1></section>`);
  if(next==='age'){
    const actions=document.createElement('div');
@@ -206,11 +217,10 @@ async function say(text,listen=false){traceVoice('prompt started');abortCurrent(
 const voiceEvents=[];
 function traceVoice(event){
   voiceEvents.push(Math.round(performance.now()/1000)+'s '+screen+' · '+event);
-  if(voiceEvents.length>18)voiceEvents.shift();
+  if(voiceEvents.length>65)voiceEvents.shift();
   $('voice-events').textContent=voiceEvents.join('\n');
 }
 let recognitionRetries=0;
-let pendingTranscript='';
 function recoverVoice(error){
   traceVoice(error);
   $('heard').hidden=true;
@@ -220,21 +230,28 @@ function recoverVoice(error){
   }
   if(++recognitionRetries>2)return say('I still cannot hear you. Please check microphone and speech recognition access for this site.');
   if(error==='no-audio-frames'||error==='silent-input')return say('Your microphone is not sending sound. I will listen again.',true);
-  if(screen==='access')return say(descriptionRetry,true);
+  if(screen==='access')return repeatDescription();
   say(screen==='age'?'I didn’t catch your age. Please say your age again.':'I didn’t catch that. Please say it again.',true);
 }
+const ageGrammar=['i am','years old','skip','prefer not to say','high school','middle school','graduate student','college student','adult','older adult','one hundred','[unk]'];
+const smallNumbers='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+ageGrammar.push(...smallNumbers);
+for(const ten of 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ')){
+  ageGrammar.push(ten,...smallNumbers.slice(1,10).map(n=>ten+' '+n));
+}
 const voiceInput=new VisitMicrophone({
- grammar(){return screen==='access' && lastSpoken===descriptionRetry ? JSON.stringify(['yes','yes please','yeah','yep','sure','okay','no','no thanks','no thank you','skip','end visit','[unk]']) : undefined;},
+ grammar(){
+   if(screen==='age')return JSON.stringify(ageGrammar);
+   return screen==='access' && retryingDescription ? JSON.stringify(['yes','yes please','yeah','yep','sure','okay','no','no thanks','no thank you','skip','end visit','[unk]']) : undefined;},
  loading(){if($('begin'))$('begin').textContent='Loading English voice recognition (first visit: 40 MB)…';},
- starting(){traceVoice('recognizer started');status('Starting microphone…','listening');},
+ starting(){traceVoice('recognizer started');status('Microphone ready · speak now','ready');},
  start(){traceVoice('audio started');status(visit.mode==='quiet'?'Quiet looking · listening if you need me':'Listening…','listening');},
  text(text){traceVoice('result received');$('heard').hidden=false;$('heard').textContent='You: '+text;},
  review(text){
-   if(screen==='access')return say(descriptionRetry,true);
    $('heard').hidden=true;
-   if(pendingTranscript)return acceptTranscript(text);
-   pendingTranscript=text;
-   say('I heard '+text+'. Is that right?',true);
+   if(screen==='age' || screen==='knowledge' || screen==='access')return acceptTranscript(text);
+   if(screen==='name' && !text.includes('[unk]') && /^(?:my name is|call me|i am|i'm)\s+\S+/i.test(text))return acceptTranscript(text);
+   return say('I didn’t catch that. Please say it again.',true);
  },
  final:acceptTranscript,
  trace:traceVoice,
@@ -247,19 +264,16 @@ const voiceInput=new VisitMicrophone({
 function acceptTranscript(text){
   recognitionRetries=0;
   $('heard').hidden=true;
-  if(pendingTranscript){
-    const original=pendingTranscript;
-    pendingTranscript='';
-    if(/^(yes|yeah|yep|correct|right|that's right)\b/i.test(text))text=original;
-    else if(/^(no|nope|wrong)[.! ]*$/i.test(text))return say('Please say your answer again.',true);
-  }
+  if(text.includes('[unk]') && (screen==='name' || screen==='age' && !spokenProfile(text).age))
+    return say('I didn’t catch that. Please say it again.',true);
   receive(text);
 }
 function listenNow(){if(screen==='welcome'||screen==='ended')return;if(voiceInput.session){voiceInput.finish();return;}abortCurrent();paused=false;$('pause').textContent='Pause';main.querySelector('#notice')?.remove();voiceInput.start();}
-function showCameraActions(){
+function showCameraActions(samplesOnly=false){
   const actions=document.createElement('div');
   actions.className='choices';
   for(const [label,answer] of onboarding.camera.choices){
+    if(samplesOnly && answer==='camera')continue;
     const button=document.createElement('button');
     button.className=answer==='camera'?'primary':'outline';
     button.textContent=label;
@@ -268,15 +282,16 @@ function showCameraActions(){
   }
   main.append(actions);
 }
-async function openCamera(announce=false){
+async function openCamera(){
   abortCurrent();
   stopCamera();
   setMain('<div class="presence camera-preview"><p role="status">Opening camera…</p></div>');
-  if(announce)void say('May I use the camera to recognize the painting?',false);
+
+  showCameraActions(true);
   const token=epoch;
   status('Opening camera');
   try {
-    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    const stream=voiceInput.takeCamera() || await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
     if(token!==epoch){stream.getTracks().forEach(track=>track.stop());return;}
     videoStream=stream;
     const video=document.createElement('video');
@@ -322,10 +337,16 @@ async function openCamera(announce=false){
       viewfinder.append(label);
       setTimeout(()=>label.remove(),1200);
     }
+    let offeredSample=false;
+    const searchStart=performance.now();
     const stop=await watchPaintings(video,workData,(id,ms)=>{
       if(stream!==videoStream || paused || document.hidden || $('settings').open || visit.mode==='quiet')return;
       visit.cameraObservation={work:id,dwellMs:Math.round(ms)};
-      if(!id || ms<1200 || (screen!=='camera' && phase==='speaking') || phase==='thinking' || !$('heard').hidden)return;
+      if(!id && screen==='camera' && !offeredSample && performance.now()-searchStart>10000 && phase!=='speaking' && $('heard').hidden){
+        offeredSample=true;
+        say('Ready to explore? Say Monet or Bazille to choose a painting. Or say camera for a preview.',true);
+      }
+      if(!id || ms<1200 || (screen!=='camera' && phase==='speaking') || phase==='thinking' || (screen!=='camera' && !$('heard').hidden))return;
       if(screen==='camera' || (screen==='visit' && id!==visit.work))enterWork(id,true);
     });
     if(stream!==videoStream){stop();return;}
@@ -343,6 +364,7 @@ async function openCamera(announce=false){
   }
 }
 async function enterWork(id,detected=false){
+  $('heard').hidden=true;
   const first=screen!=='visit';
   if(!detected)stopCamera();
   else if(cameraVideo)document.body.append(cameraVideo.parentElement);
@@ -368,13 +390,13 @@ async function receive(raw){const text=String(raw).trim().slice(0,1400);if(!text
  if(screen==='access'){
    const independent=/on my own|by myself|myself|my own eyes|just (?:want to )?look|look first|自己看/.test(t);
    const decline=independent || /\b(no|nope|nah|skip|later|only when|only if|not now|not really|rather not|without|don.t need|don.t want|don.t describe)\b/.test(t);
-   if(/\b(not sure|maybe|undecided)\b/.test(t))return say(descriptionRetry,true);
-   if(!decline && !/\b(yes|yeah|yep|yup|okay|ok|sure|please|describe|descriptions?|helpful|love that|sounds good|would help)\b/.test(t))return say(descriptionRetry,true);
+   if(/\b(not sure|maybe|undecided)\b/.test(t))return repeatDescription();
+   if(!decline && !/\b(yes|yeah|yep|yup|okay|ok|sure|please|describe|descriptions?|helpful|love that|sounds good|would help)\b/.test(t))return repeatDescription();
    visit.profile.description=!decline;
    visit.lookFirst=independent;
    screen='camera';
    syncSettings();
-   return openCamera(true);
+   return openCamera();
  }
  if(/^(pause|stop|be quiet)|\b(quiet|just look|look for a minute)\b/.test(t)){visit.mode='quiet';remember(visit,'user',text);if(screen==='visit')return guide('Of course. I’ll be here when you’re ready.',{action:'wait'});return say('Of course. Tap Speak when you’re ready.',false);}
  if(screen==='name'){visit.profile.name=/^skip/i.test(t)?'':text.replace(/^(my name is|i am|i'm|call me)\s+/i,'').slice(0,40);return go('age');}
@@ -434,11 +456,27 @@ for(const id of ['repeat','pause','end']){
   const button=$(id), action=button.onclick;
   button.onclick=()=>{settingsAction=action;$('settings').close();};
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){abortCurrent();voiceInput.stream?.getAudioTracks().forEach(track=>track.enabled=false);stopCamera();paused=true;if(screen!=='welcome'&&screen!=='ended'){status('Paused');$('pause').textContent='Resume';}}});document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden && screen==='camera' && !videoStream && main.querySelector('.camera-preview')){
+let interruptedOpening=null;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    if(['name','age','knowledge','access'].includes(screen) && !paused && !$('settings').open)
+      interruptedOpening={screen,prompt:lastSpoken};
+    abortCurrent();
+    voiceInput.stream?.getAudioTracks().forEach(track=>track.enabled=false);
+    stopCamera();paused=true;
+    if(screen!=='welcome'&&screen!=='ended'){status('Paused');$('pause').textContent='Resume';}
+    return;
+  }
+  const opening=interruptedOpening;
+  interruptedOpening=null;
+  if(opening?.screen===screen && voiceInput.model && !$('settings').open){
+    paused=false;$('pause').textContent='Pause';
+    say(opening.prompt,true);
+  }else if(screen==='camera' && !videoStream && main.querySelector('.camera-preview')){
     setMain('<section><h1>Camera paused</h1></section>');showCameraActions();
   }
-});window.addEventListener('pagehide',()=>{voiceInput.close();abortCurrent();stopCamera();});
+});
+window.addEventListener('pagehide',()=>{voiceInput.close();abortCurrent();stopCamera();});
 showWelcome();
 for(const id of ['audio-mode','reply-mode'])for(const o of $(id).options)if(o.value==='coral'||o.value==='live')o.disabled=true;
 if(location.hostname==='127.0.0.1'||location.hostname==='localhost')fetch('/mobile/health').then(r=>r.ok?r.json():null).then(h=>{if(h){$('reply-mode').querySelector('[value=live]').disabled=false;if(h.coralConfigured){$('audio-mode').querySelector('[value=coral]').disabled=false;if(screen==='welcome')audioMode='coral';}}}).catch(()=>{});

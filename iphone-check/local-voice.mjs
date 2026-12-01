@@ -44,6 +44,24 @@ export class VisitMicrophone {
       return true;
     }catch(error){if(generation===this.generation)this.close();throw error;}
   }
+  async reconnect(){
+    const generation=this.generation;
+    const context=this.context;
+    if(!this.node || !context || context.state==='closed')throw Error('audio-capture');
+    this.cancel();
+    this.source?.disconnect();
+    this.stream?.getAudioTracks().forEach(track=>track.stop());
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});
+    if(generation!==this.generation || document.hidden){
+      stream.getTracks().forEach(track=>track.stop());
+      return false;
+    }
+    this.stream=stream;
+    this.source=context.createMediaStreamSource(stream);
+    this.source.connect(this.node);
+    await context.resume();
+    return true;
+  }
   ingest(samples){
     const turn=this.session;
     if(!turn || turn.finishing)return;

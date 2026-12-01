@@ -1,7 +1,7 @@
 import {watchPaintings} from './camera.mjs?v=scan24';
 import {recordings} from '../recordings.mjs?v=gentle23';
 import {createVisit,remember,contextFor,applyPreference,previewDecision,visitors,spokenProfile,bridgeReply} from './memory.mjs?v=onboarding20';
-import {VisitMicrophone} from './local-voice.mjs?v=name19';
+import {VisitMicrophone} from './local-voice.mjs?v=mic25';
 const $=id=>document.getElementById(id),main=$('main'),controls=$('controls');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const workData={'222214':{artist:'Claude Monet',title:'Charing Cross Bridge: Fog on the Thames',date:'1903',image:'monet.jpg'},'230640':{artist:'Frédéric Bazille',title:'Summer Scene (Bathers)',date:'1869–1870',image:'bazille.jpg'}};
@@ -228,12 +228,29 @@ function askAgain(){
     :'Could you say that once more?';
   return say(prompt,true);
 }
-function recoverVoice(error){
+async function recoverVoice(error){
   traceVoice(error);
   $('heard').hidden=true;
   if(paused || document.hidden || $('settings').open || visit.mode==='quiet')return;
   if(['not-allowed','service-not-allowed','unsupported'].includes(error)){
     return say(error==='unsupported'?'Speech recognition is unavailable in this browser.':'Microphone or speech recognition access is blocked. Please allow it in your browser settings.');
+  }
+  if(['no-audio-frames','silent-input','audio-capture'].includes(error) && recognitionRetries<2){
+    recognitionRetries++;
+    const token=epoch;
+    status('Reconnecting microphone…','ready');
+    try{
+      if(await voiceInput.reconnect() && token===epoch){
+        traceVoice('microphone reconnected');
+        return askAgain();
+      }
+    }catch(e){
+      if(token!==epoch)return;
+      traceVoice('microphone reconnect '+e.name);
+      if(e.name==='NotAllowedError')return recoverVoice('not-allowed');
+      return recoverVoice('audio-capture');
+    }
+    return;
   }
   if(++recognitionRetries>2)return say('I still cannot hear you. Please check microphone and speech recognition access for this site.');
   if(error==='no-audio-frames'||error==='silent-input')return say('Your microphone is not sending sound. I will listen again.',true);

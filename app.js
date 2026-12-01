@@ -51,13 +51,29 @@ function showWelcome() {
 const descriptionInvitation = 'Would you like me to describe what each painting looks like, including who or what is in it and where things are?';
 const onboarding={
  name:{title:'What’s your <strong>name</strong>?',say:'Hi there. What should I call you?',hint:'A first name is enough. You can skip this.',choices:[['Skip','skip',true]]},
- age:{title:'How <strong>old</strong> are you?',say:'How old are you? You can tell me your age, or just say something like “I’m in high school.” Whatever feels right.',choices:[...visitors,['Prefer not to say','skip',true]]},
+ age:{title:'How <strong>old</strong> are you?',say:'How old are you?',choices:[...visitors,['Prefer not to say','skip',true]]},
  knowledge:{title:'Is <strong>art</strong> new to you?',say:'How about art? Is it pretty new to you, or do you already know your way around a painting?',hint:'There’s nothing you need to know in advance.',choices:[['I’m new to this','new'],['I know a little','some'],['I’m familiar with art','familiar'],['Skip','skip',true]]},
  access:{title:'Would you like me to <strong>describe each painting</strong> as we go?',say:descriptionInvitation,hint:'You can change this at any time.',choices:[['Yes, describe the scene','yes'],['Only when I ask','no'],['Skip','skip',true]]},
  camera:{title:'Turn on your <strong>camera</strong>?',say:'May I use your camera to recognize the painting in front of you? Or we can try a sample.',hint:'Camera preview is optional. Choose a sample below to try the conversation.',choices:[['Open camera preview','camera'],['Explore Monet · sample','monet'],['Explore Bazille · sample','bazille']]}
 };
 async function go(next){abortCurrent();screen=next;paused=false;visit.mode='active';if(next==='visit')return renderVisit();const s=onboarding[next];
  setMain(`<section class="opening-question">${orb()}${next==='age'&&visit.profile.name?`<p class="greeting">Hello, ${esc(visit.profile.name)}!</p>`:''}<h1>${s.title}</h1></section>`);
+ if(next==='age'){
+   const actions=document.createElement('div');
+   actions.className='age-actions';
+   const group=document.createElement('select');
+   group.setAttribute('aria-label','Choose your age group');
+   group.add(new Option('Choose an age group','',true,true));
+   group.options[0].disabled=true;
+   for(const [label,value] of visitors)group.add(new Option(label,value));
+   group.onchange=()=>receive(group.value);
+   const skip=document.createElement('button');
+   skip.textContent='Skip age';
+   skip.className='text-button';
+   skip.onclick=()=>receive('skip');
+   actions.append(group,skip);
+   main.append(actions);
+ }
  if(next==='camera')showCameraActions();
  $('short-answer').reset();
  syncSettings();await say(s.say,true);}

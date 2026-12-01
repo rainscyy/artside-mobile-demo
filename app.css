@@ -150,3 +150,6 @@ footer { margin-top:clamp(4px,1.5dvh,24px); padding-top:clamp(4px,1.5dvh,18px) }
   .app:has(.opening-question) #controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px }
   .app:has(.opening-question) #controls .status { margin:0 }
 }
+
+.age-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+.age-actions select { max-width:100%; min-height:44px; padding:4px 8px; font:inherit }

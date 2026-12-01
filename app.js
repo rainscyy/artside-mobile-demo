@@ -49,13 +49,8 @@ function showWelcome() {
     const button=$('begin');
     button.disabled=true;
     button.textContent='Allow microphone access…';
-    // Start playback on the visitor's tap so subsequent prompts use the same unlocked player.
-    recordedPlayer.src='assets/voice/'+recordings[onboarding.name.say];
-    recordedPlayer.muted=true;
-    const unlock=recordedPlayer.play().catch(()=>{}).then(()=>{recordedPlayer.pause();recordedPlayer.muted=false;});
     try{
       if(!await voiceInput.open())return;
-      await unlock;
     }catch(error){
       note(error.name==='NotAllowedError'?'Allow microphone access for this site to use voice.':'Voice setup failed. Check your connection and try again.');
       button.disabled=false;button.textContent='Retry voice setup';
@@ -128,12 +123,13 @@ async function playClip(file,token) {
       if(settled)return;
       settled=true;
       clearTimeout(timer);
-      player.onended=player.onerror=player.ontimeupdate=null;
+      player.onended=player.onerror=player.ontimeupdate=player.onplaying=null;
       if(error)player.pause();
       error?reject(error):resolve();
     };
     const monitor=()=>{clearTimeout(timer);timer=setTimeout(()=>finish(Error('Playback stalled')),5000);};
     speechFinish=()=>finish();
+    player.onplaying=()=>status('Guide speaking','speaking');
     player.onended=()=>finish();
     player.onerror=()=>finish(Error('Playback failed'));
     player.ontimeupdate=monitor;
@@ -142,10 +138,50 @@ async function playClip(file,token) {
   });
 }
 
-async function speakOnDevice(text,token){for(const part of text.match(/[^.!?]+[.!?]*\s*/g)||[text]){if(token!==epoch)return;await new Promise((resolve,reject)=>{const u=new SpeechSynthesisUtterance(part);const voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));u.voice=voices.find(v=>/Tessa|Samantha|Natural|Premium|Enhanced/i.test(v.name))||voices[0]||null;u.lang=u.voice?.lang||'en-US';u.rate=speed;let settled=false;const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timer);speechFinish=null;error?reject(error):resolve();};const timer=setTimeout(()=>{speechSynthesis.cancel();finish(Error('Voice playback stopped. Tap Repeat to retry.'));},Math.max(12000,part.length*160));speechFinish=()=>finish();u.onend=()=>finish();u.onerror=e=>finish(e.error==='canceled'||e.error==='interrupted'?null:Error('Voice unavailable. Tap Repeat to retry.'));speechSynthesis.speak(u);});}}
-async function say(text,listen=false){traceVoice('prompt started');abortCurrent();main.querySelector('#notice')?.remove();lastSpoken=text;const token=epoch;const clips=audioMode==='recorded'?clipsFor(text):[];status('Guide speaking','speaking');$('voice-note').textContent=(clips.length?'Recorded voice · ':audioMode==='coral'?'Coral · ':audioMode!=='off'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
+// Use the audio context activated by Begin for both sides of a voice turn.
+async function playVisitRecording(file,token){
+  const context=voiceInput.context;
+  if(!context || context.state==='closed')return playClip(file,token);
+  await new Promise((resolve,reject)=>{
+    const request=new AbortController();
+    let source,done=false;
+    let timer=setTimeout(()=>finish(Error('Recording could not start')),6000);
+    function finish(error){
+      if(done)return;
+      done=true;
+      clearTimeout(timer);
+      request.abort();
+      if(source){source.onended=null;try{source.stop();}catch{}source.disconnect();}
+      speechFinish=null;
+      error?reject(error):resolve();
+    }
+    speechFinish=()=>finish();
+    (async()=>{
+      const [response]=await Promise.all([
+        fetch('assets/voice/'+file,{signal:request.signal}),context.resume()
+      ]);
+      if(!response.ok)throw Error('Recording HTTP '+response.status);
+      const buffer=await context.decodeAudioData(await response.arrayBuffer());
+      if(done || token!==epoch)return;
+      source=context.createBufferSource();
+      source.buffer=buffer;
+      source.playbackRate.value=speed/1.15;
+      source.connect(context.destination);
+      source.onended=()=>finish();
+      source.start();
+      status('Guide speaking','speaking');
+      clearTimeout(timer);
+      timer=setTimeout(()=>finish(Error('Recording interrupted')),buffer.duration/source.playbackRate.value*1000+2500);
+    })().catch(finish);
+  });
+}
+
+async function speakOnDevice(text,token){for(const part of text.match(/[^.!?]+[.!?]*\s*/g)||[text]){if(token!==epoch)return;await new Promise((resolve,reject)=>{const u=new SpeechSynthesisUtterance(part);const voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));u.voice=voices.find(v=>/Tessa|Samantha|Natural|Premium|Enhanced/i.test(v.name))||voices[0]||null;u.lang=u.voice?.lang||'en-US';u.rate=speed;let settled=false;const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timer);speechFinish=null;error?reject(error):resolve();};u.onstart=()=>{if(token===epoch)status('Guide speaking','speaking');};const timer=setTimeout(()=>{finish(Error('Voice playback stopped. Tap Repeat to retry.'));speechSynthesis.cancel();},Math.max(12000,part.length*160));speechFinish=()=>finish();u.onend=()=>finish();u.onerror=e=>finish(e.error==='canceled'||e.error==='interrupted'?null:Error('Voice unavailable. Tap Repeat to retry.'));speechSynthesis.speak(u);});}}
+async function say(text,listen=false){traceVoice('prompt started');abortCurrent();main.querySelector('#notice')?.remove();lastSpoken=text;const token=epoch;const clips=audioMode==='recorded'?clipsFor(text):[];status('Preparing audio…','speaking');$('voice-note').textContent=(clips.length?'Recorded voice · ':audioMode==='coral'?'Coral · ':audioMode!=='off'?'Device voice · ':'Text only · ')+(replyMode==='preview'?'Prepared preview responses':'Live guide responses');
  try{
- if(clips.length){for(const file of clips){if(token!==epoch)return;try{await playClip(file,token);}catch(error){
+ if(clips.length){for(const file of clips){if(token!==epoch)return;try{await playVisitRecording(file,token);}catch(error){
+   if(token!==epoch)return;traceVoice(error.message);
+   try{await playClip(file,token);continue;}catch(mediaError){traceVoice(mediaError.message);}
    if(token!==epoch)return;
    if(!window.speechSynthesis)throw error;
    const line=Object.keys(recordings).find(key=>recordings[key]===file);
@@ -160,7 +196,7 @@ async function say(text,listen=false){traceVoice('prompt started');abortCurrent(
    return;
  }
  status(paused?'Paused':visit.mode==='quiet'?'Quiet looking · speak whenever you like':'Ready when you are');
- }catch(e){if(token!==epoch)return;status('Voice unavailable');
+ }catch(e){if(token!==epoch)return;traceVoice(e.message);status('Voice unavailable');
    note('Audio unavailable. '+text);
    const retry=document.createElement('button');
    retry.className='outline';
